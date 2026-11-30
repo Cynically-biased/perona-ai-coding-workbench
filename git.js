@@ -21,7 +21,12 @@ function configureGit(session) {
     commit: find('.git-commit'),
     untrack: find('.git-untrack'),
     untrackPanel: find('.git-untrack-panel'),
-    tracked: find('.git-tracked-paths')
+    tracked: find('.git-tracked-paths'),
+    trackedSelection: find('.git-tracked-selection'),
+    selection: { paths: new Set(), anchor: undefined },
+    stageSelected: find('.git-stage-selected'),
+    unstageSelected: find('.git-unstage-selected'),
+    removeSelected: find('.git-remove-selected')
   };
 
   git.refresh.addEventListener('click', () => refreshGit(session));
@@ -59,6 +64,9 @@ function configureGit(session) {
     });
   }
   const pathInput = git.untrack.querySelector('input');
+  git.stageSelected.addEventListener('click', () => runGitAction(session, 'stage-selected', selectedGitPaths(git).stage));
+  git.unstageSelected.addEventListener('click', () => runGitAction(session, 'unstage-selected', selectedGitPaths(git).unstage));
+  git.removeSelected.addEventListener('click', () => removeGitSelection(session, selectedGitPaths(git).remove));
   git.tracked.id = 'git-tracked-' + session.id;
   pathInput.setAttribute('list', git.tracked.id);
   git.untrackPanel.addEventListener('toggle', () => {
@@ -66,13 +74,38 @@ function configureGit(session) {
   });
   git.untrack.addEventListener('submit', async event => {
     event.preventDefault();
-    const target = pathInput.value;
-    if (!target.trim() || git.busy) return;
-    if (!await confirmAction('Remove from Git?',
-      target + ' will be staged for removal. Your local copies stay. Commit and push to apply this to the remote branch.',
-      'Stage removal')) return;
-    await runGitAction(session, 'untrack', target);
+    const paths = [...git.trackedSelection.selectedOptions].map(option => option.value);
+    if (pathInput.value.trim()) paths.push(pathInput.value.trim());
+    await removeGitSelection(session, paths);
   });
+}
+
+function selectedGitPaths(git) {
+  const files = (git.status?.files ?? []).filter(file => git.selection.paths.has(file.path));
+  return {
+    stage: files.filter(file => file.code[1] !== ' ').map(file => file.path),
+    unstage: files.filter(file => ![' ', '?'].includes(file.code[0])).map(file => file.path),
+    remove: files.filter(file => file.code !== '??' && file.code[0] !== 'D').map(file => file.path)
+  };
+}
+
+function updateGitSelection(git) {
+  const { stage, unstage, remove } = selectedGitPaths(git);
+  git.stageSelected.disabled = !stage.length;
+  git.unstageSelected.disabled = !unstage.length;
+  git.removeSelected.disabled = !remove.length || git.status.conflicts;
+  for (const button of git.files.querySelectorAll('[data-git-path]')) {
+    button.setAttribute('aria-pressed', String(git.selection.paths.has(button.dataset.gitPath)));
+  }
+}
+
+async function removeGitSelection(session, paths) {
+  if (!paths.length || session.view.git.busy) return;
+  const selection = [...new Set(paths)];
+  const subject = selection.length === 1 ? selection[0] : selection.length + ' selected files or folders';
+  if (await confirmAction('Remove from Git?',
+    subject + ' will be staged for removal. Your local copies stay. Commit and push to apply this to the remote branch.',
+    'Stage removal')) await runGitAction(session, 'untrack', selection);
 }
 
 async function compareGitMerge(session) {
@@ -127,9 +160,12 @@ async function loadTrackedGitPaths(session) {
   const git = session.view.git;
   try {
     const paths = await window.desk.gitTrackedPaths(session.id);
+    const selected = new Set([...git.trackedSelection.selectedOptions].map(option => option.value));
     git.tracked.replaceChildren(...paths.map(path => new Option(path, path)));
+    git.trackedSelection.replaceChildren(...paths.map(path => new Option(path, path, false, selected.has(path))));
   } catch {
     git.tracked.replaceChildren();
+    git.trackedSelection.replaceChildren();
   }
 }
 
@@ -166,10 +202,19 @@ function renderGit(session, status) {
   git.identity.elements.email.value = status.email;
   if (!status.name || !status.email) git.author.open = true;
 
+  const ordered = status.files.map(file => file.path);
+  const available = new Set(ordered);
+  for (const path of git.selection.paths) if (!available.has(path)) git.selection.paths.delete(path);
   const entries = status.files.map(file => {
     const item = node('li');
     const staged = ![' ', '?'].includes(file.code[0]);
-    const label = node('span', file.path);
+    const label = node('button', file.path, 'git-file-select');
+    label.type = 'button';
+    label.dataset.gitPath = file.path;
+    label.addEventListener('click', event => {
+      selectListedPath(git.selection, file.path, ordered, event);
+      updateGitSelection(git);
+    });
     label.title = file.path;
     item.append(label, node('small', file.code[0] === 'D' ? 'Staged removal' : file.code === '??' ? 'Untracked'
       : staged && file.code[1] !== ' ' ? 'Staged + modified'
@@ -179,6 +224,7 @@ function renderGit(session, status) {
     return item;
   });
   git.files.replaceChildren(...entries);
+  updateGitSelection(git);
   if (status.conflicts) return 'Resolve conflicts in the editor, then stage the resolved files.';
   return status.files.length ? '' : 'No uncommitted changes.';
 }
@@ -188,6 +234,7 @@ const gitSuccess = {
   'change-origin': 'Origin URL updated.',
   commit: 'Commit created.', fetch: 'Fetched from origin.', pull: 'Pulled remote changes.',
   push: 'Pushed to origin.', untrack: 'Removal staged. Local copies are still on disk.',
+  'stage-selected': 'Selected changes staged.', 'unstage-selected': 'Selected changes unstaged.',
   'unstage-all': 'All changes unstaged. Your files are still on disk.'
 };
 

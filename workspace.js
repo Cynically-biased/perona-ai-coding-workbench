@@ -121,6 +121,20 @@ async function refreshHistory(session) {
   }
 }
 
+function selectListedPath(selection, path, ordered, event) {
+  const from = ordered.indexOf(selection.anchor);
+  if (event.shiftKey && from >= 0) {
+    const to = ordered.indexOf(path);
+    if (!event.ctrlKey) selection.paths.clear();
+    for (const item of ordered.slice(Math.min(from, to), Math.max(from, to) + 1)) selection.paths.add(item);
+  } else {
+    if (!event.ctrlKey) selection.paths.clear();
+    if (event.ctrlKey && selection.paths.has(path)) selection.paths.delete(path);
+    else selection.paths.add(path);
+    selection.anchor = path;
+  }
+}
+
 function loadFiles(session) {
   return loadFileBranch(session, '', session.view.filesPanel.querySelector('.file-list'));
 }
@@ -145,6 +159,9 @@ async function loadFileBranch(session, directory, list) {
         button.setAttribute('aria-label', button.title);
       }
       const relative = directory ? directory + '/' + entry.name : entry.name;
+      button.dataset.entryPath = relative;
+      if (entry.directory) button.dataset.directory = '';
+      button.setAttribute('aria-pressed', String(view.fileSelection.paths.has(relative)));
       if (!entry.directory) {
         button.dataset.filePath = relative;
         if (view.file?.relative === relative) button.setAttribute('aria-current', 'true');
@@ -160,14 +177,24 @@ async function loadFileBranch(session, directory, list) {
         } else view.expandedFolders.delete(relative);
       };
       const open = entry.directory ? toggle : () => loadPreview(session, relative);
-      button.addEventListener('click', open);
+      button.addEventListener('click', event => {
+        const buttons = [...view.filesPanel.querySelectorAll('[data-entry-path]')];
+        selectListedPath(view.fileSelection, relative,
+          buttons.filter(item => !item.closest('.file-children[hidden]')).map(item => item.dataset.entryPath), event);
+        for (const item of buttons) item.setAttribute('aria-pressed', String(view.fileSelection.paths.has(item.dataset.entryPath)));
+        if (!event.ctrlKey && !event.shiftKey) open();
+      });
       const row = node('div', '', 'file-list-row');
       const move = node('button', '…', 'file-move');
       move.type = 'button';
       move.title = 'Actions for ' + entry.name;
       move.setAttribute('aria-label', move.title);
       move.setAttribute('aria-haspopup', 'menu');
-      const actions = () => [
+      const actions = () => view.fileSelection.paths.has(relative) && view.fileSelection.paths.size > 1
+        ? [
+          ['Move selected items…', () => openFileAction(session, 'move-selected', '')],
+          ['Remove selected items', () => updateSelectedEntries(session, 'remove')]
+        ] : [
         [entry.directory ? (branch.hidden ? 'Expand folder' : 'Collapse folder') : 'Open file', open],
         ...(entry.directory ? [
           ['New file here', () => openFileAction(session, 'file', relative + '/')],
@@ -189,7 +216,7 @@ async function loadFileBranch(session, directory, list) {
       button.addEventListener('dragstart', event => {
         if (view.fileBusy) { event.preventDefault(); return; }
         if (contextMenu.matches(':popover-open')) contextMenu.hidePopover();
-        view.fileDrag = relative;
+        view.fileDrag = view.fileSelection.paths.has(relative) ? selectedFileRoots(view) : [relative];
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', entry.name);
         liftDragItem(event, row);

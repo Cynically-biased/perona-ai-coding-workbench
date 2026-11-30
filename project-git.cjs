@@ -157,6 +157,19 @@ async function gitAction(folder, action, data) {
         return await git(status.head ? ['reset', '-q', 'HEAD', '--', file.path]
           : ['rm', '--cached', '-q', '--', file.path]);
       }
+      case 'stage-selected':
+      case 'unstage-selected': {
+        const stage = action === 'stage-selected';
+        const available = new Set(status.files.filter(file => stage ? file.code[1] !== ' '
+          : ![' ', '?'].includes(file.code[0])).map(file => file.path));
+        if (!Array.isArray(data) || !data.length || data.length > 1500 || data.some(file => !available.has(file))) {
+          throw new Error('The selected changes are no longer available. Refresh Git status.');
+        }
+        const command = stage ? ['add'] : status.head ? ['reset', '-q', 'HEAD'] : ['rm', '--cached', '-q'];
+        return await runGit(folder, [...command, '--pathspec-from-file=-', '--pathspec-file-nul'], {
+          readOnly: false, input: [...new Set(data)].join('\0') + '\0'
+        });
+      }
       case 'unstage-all':
         if (status.conflicts) throw new Error('Resolve Git conflicts before unstaging all changes.');
         return await git(status.head ? ['reset', '-q', 'HEAD', '--', '.'] : ['read-tree', '--empty']);
@@ -166,9 +179,15 @@ async function gitAction(folder, action, data) {
           throw new Error('Commit the staged removals or ignore their local copies before using Stage all. Stage all would add those copies back.');
         }
         return await git(['add', '--all']);
-      case 'untrack':
+      case 'untrack': {
         if (status.conflicts) throw new Error('Resolve Git conflicts before removing tracked files.');
-        return await git(['rm', '-r', '--cached', '--', untrackPath(data)]);
+        const paths = Array.isArray(data) ? data : [data];
+        if (!paths.length || paths.length > 1500) throw new Error('Choose up to 1,500 tracked files or folders.');
+        const targets = [...new Set(paths.map(untrackPath))];
+        return await runGit(folder, ['rm', '-r', '--cached', '--pathspec-from-file=-', '--pathspec-file-nul'], {
+          readOnly: false, input: targets.join('\0') + '\0'
+        });
+      }
       case 'commit':
         if (status.conflicts || !status.files.some(file => ![' ', '?'].includes(file.code[0]))) {
           throw new Error('Stage your changes and resolve any conflicts before committing.');

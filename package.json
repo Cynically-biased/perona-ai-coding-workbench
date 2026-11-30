@@ -1,6 +1,6 @@
 {
   "name": "perona",
-  "version": "1.1.9",
+  "version": "1.2.0",
   "private": true,
   "main": "main.cjs",
   "scripts": {

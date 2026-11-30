@@ -50,6 +50,7 @@ function configureEditor(session) {
     ['Refresh', () => refreshFiles(session)]
   ], root.querySelector('.file-refresh')));
   view.files = new Map();
+  view.fileSelection = { paths: new Set(), anchor: undefined };
   view.expandedFolders = new Set();
   view.fileEditor = root.querySelector('.file-editor');
   view.fileSave = root.querySelector('.file-save');
@@ -383,11 +384,12 @@ async function saveProjectFiles(projects) {
 
 function openFileAction(session, type, relative) {
   if (session.view.fileBusy || fileDialog.open) return;
-  fileAction = { session, type, relative };
+  fileAction = { session, type, relative, paths: type === 'move-selected' ? selectedFileRoots(session.view) : undefined };
   fileDialog.returnValue = '';
   fileDialog.querySelector('h2').textContent = { file: 'New file', directory: 'New folder',
-    rename: 'Rename', move: 'Move to path' }[type];
-  fileDialog.querySelector('label').textContent = type === 'rename' ? 'New name' : 'Path relative to project folder';
+    rename: 'Rename', move: 'Move to path', 'move-selected': 'Move selected items' }[type];
+  fileDialog.querySelector('label').textContent = type === 'rename' ? 'New name'
+    : type === 'move-selected' ? 'Destination folder relative to the project (. for project root)' : 'Path relative to project folder';
   filePathInput.value = type === 'rename' ? relative.split('/').at(-1)
     : relative ?? '';
   window.desk.previewHide().catch(setError);
@@ -404,6 +406,17 @@ function parentDirectory(relative) {
   return relative.split('/').slice(0, -1).join('/');
 }
 
+function selectedFileRoots(view) {
+  const paths = [...view.fileSelection.paths];
+  const keys = new Set(paths.map(path => path.toLowerCase()));
+  return paths.filter(path => {
+    for (let parent = parentDirectory(path); parent; parent = parentDirectory(parent)) {
+      if (keys.has(parent.toLowerCase())) return false;
+    }
+    return true;
+  });
+}
+
 function revealFileDirectory(view, directory) {
   for (let path = directory; path; path = parentDirectory(path)) view.expandedFolders.add(path);
 }
@@ -413,12 +426,11 @@ function configureFileDrop(session, target, directory) {
   configureExternalDrop(target, files => importDroppedFiles(session, directory(), files));
   const destination = () => {
     if (!view.fileDrag || view.fileBusy || target.disabled) return;
-    const from = view.fileDrag;
     const folder = directory();
     const key = folder.toLowerCase();
-    if (key === parentDirectory(from).toLowerCase()
-        || key === from.toLowerCase() || key.startsWith(from.toLowerCase() + '/')) return;
-    return [folder, from.split('/').at(-1)].filter(Boolean).join('/');
+    if (view.fileDrag.some(from => key === from.toLowerCase() || key.startsWith(from.toLowerCase() + '/'))
+        || view.fileDrag.every(from => key === parentDirectory(from).toLowerCase())) return;
+    return { folder, paths: view.fileDrag };
   };
   target.addEventListener('dragover', event => {
     if (!destination()) return;
@@ -430,14 +442,15 @@ function configureFileDrop(session, target, directory) {
     if (!target.contains(event.relatedTarget)) target.classList.remove('file-directory-target');
   });
   target.addEventListener('drop', event => {
-    const path = destination();
+    const destinationFolder = destination();
     target.classList.remove('file-directory-target');
-    if (!path) return;
+    if (!destinationFolder) return;
     event.preventDefault();
     event.stopPropagation();
-    const source = view.fileDrag;
     view.fileDrag = undefined;
-    moveFileEntry(session, source, path);
+    const { folder, paths } = destinationFolder;
+    if (paths.length === 1) moveFileEntry(session, paths[0], [folder, paths[0].split('/').at(-1)].filter(Boolean).join('/'));
+    else updateSelectedEntries(session, 'move', folder, paths);
   });
 }
 
@@ -566,6 +579,52 @@ async function moveFileEntry(session, relative, target) {
   }
 }
 
+async function updateSelectedEntries(session, action, folder = '', paths = selectedFileRoots(session.view)) {
+  const { view } = session;
+  if (view.fileBusy || !paths.length) return;
+  const moving = action === 'move';
+  const items = paths.flatMap(relative => {
+    const button = view.filesPanel.querySelector('[data-entry-path="' + CSS.escape(relative) + '"]');
+    return button ? [{ relative, directory: button.hasAttribute('data-directory'), files: openFilesUnder(view, relative) }] : [];
+  });
+  if (!items.length) return;
+  if (items.some(item => item.files.some(dirty))) {
+    setError(new Error('Save edits in the selected files before continuing.'));
+    return;
+  }
+  view.fileBusy = true;
+  updateEditor(view);
+  try {
+    if (!moving && !await confirmAction('Remove selected items?',
+      items.length + ' selected files or folders will move to the Recycle Bin.', 'Move to Recycle Bin')) return;
+    if (sessions.get(session.id) !== session) return;
+    const failures = [];
+    for (const { relative, directory, files } of items) {
+      if (sessions.get(session.id) !== session) return;
+      try {
+        if (moving) {
+          const target = [folder, relative.split('/').at(-1)].filter(Boolean).join('/');
+          if (target.toLowerCase() === relative.toLowerCase()) continue;
+          await window.desk.moveEntry(session.id, relative, target);
+        } else await window.desk.removeEntry(session.id, relative, directory);
+        if (sessions.get(session.id) !== session) return;
+        view.fileSelection.paths.delete(relative);
+        for (const child of view.fileSelection.paths) if (child.startsWith(relative + '/')) view.fileSelection.paths.delete(child);
+        closeFileTabs(session, files);
+      } catch (error) { failures.push(relative + ' · ' + readableError(error)); }
+    }
+    if (moving) revealFileDirectory(view, folder);
+    await loadFiles(session);
+    if (isViewVisible(view, 'changes')) loadChanges(session);
+    if (isViewVisible(view, 'git')) refreshGit(session);
+    if (failures.length) setError(new Error(failures.slice(0, 3).join('  ·  ')
+      + (failures.length > 3 ? '  ·  ' + (failures.length - 3) + ' more' : '')));
+  } finally {
+    view.fileBusy = false;
+    if (!view.editorDisposed) updateEditor(view);
+  }
+}
+
 fileDialog.addEventListener('close', async () => {
   const action = fileAction;
   fileAction = undefined;
@@ -574,6 +633,11 @@ fileDialog.addEventListener('close', async () => {
   const { view } = session;
   const value = filePathInput.value.trim().replaceAll('\\', '/');
   if (!value || view.fileBusy) return;
+  if (type === 'move-selected') {
+    const folder = value === '.' ? '' : value.length > 1 ? value.replace(/\/$/, '') : value;
+    await updateSelectedEntries(session, 'move', folder, action.paths);
+    return;
+  }
   if (type === 'rename' || type === 'move') {
     if (type === 'rename' && value.includes('/')) {
       setError(new Error('Enter a name without folder separators.'));

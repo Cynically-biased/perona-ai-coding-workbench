@@ -186,8 +186,9 @@
                   <summary>Remove from Git</summary>
                   <p>Stage removal of a tracked file or folder and keep its local copy.</p>
                   <form class="git-untrack git-form">
-                    <input aria-label="Tracked file or folder" placeholder="File or folder path" maxlength="4096" required>
+                    <input aria-label="Tracked file or folder" placeholder="File or folder path" maxlength="4096">
                     <datalist class="git-tracked-paths"></datalist>
+                    <select class="git-tracked-selection" multiple size="5" aria-label="Select tracked files or folders" title="Ctrl+click for individual items or Shift+click for a range"></select>
                     <button type="submit">Remove from Git</button>
                   </form>
                 </details>
@@ -195,6 +196,9 @@
                   <h4>File changes</h4>
                   <button type="button" data-git-action="stage-all">Stage all</button>
                   <button type="button" data-git-action="unstage-all">Unstage All</button>
+                  <button type="button" class="git-stage-selected" disabled>Stage selected</button>
+                  <button type="button" class="git-unstage-selected" disabled>Unstage selected</button>
+                  <button type="button" class="git-remove-selected" disabled>Remove selected from Git</button>
                 </div>
                 <ul class="git-files" aria-label="Changed files"></ul>
               </div>
