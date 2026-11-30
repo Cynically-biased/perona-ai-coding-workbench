@@ -92,6 +92,104 @@ function updateEditor(view, status = '') {
   }
 }
 
+function clearFilePreview(view, container) {
+  view.fileMediaObserver?.disconnect();
+  for (const media of container.querySelectorAll('audio,video')) {
+    media.pause();
+    media.removeAttribute('src');
+    media.load();
+  }
+  container.replaceChildren();
+}
+
+function showFileMedia(view, container, result, name) {
+  let element;
+  if (result.image) {
+    element = document.createElement('img');
+    element.alt = name;
+    element.src = 'data:' + result.image.type + ';base64,' + result.image.base64;
+  } else {
+    element = document.createElement(result.media.type.startsWith('audio/') ? 'audio' : 'video');
+    element.controls = true;
+    element.preload = 'metadata';
+    element.setAttribute('aria-label', name);
+    element.src = result.media.url;
+    view.fileMediaObserver ??= new IntersectionObserver(entries => {
+      for (const entry of entries) if (!entry.isIntersecting) entry.target.pause();
+    });
+    view.fileMediaObserver.observe(element);
+  }
+  element.addEventListener('error', () => {
+    if (element.parentElement === container) {
+      view.fileMediaObserver?.unobserve(element);
+      element.replaceWith('This file could not be played or displayed. Its format or codec may be unsupported.');
+    }
+  }, { once: true });
+  container.append(element);
+}
+
+function showArchive(session, file, container) {
+  const { view } = session;
+  const navigation = node('div', '', 'archive-navigation');
+  const up = node('button', 'Up');
+  up.type = 'button';
+  const location = node('span');
+  navigation.append(up, location);
+  const list = node('div', '', 'archive-entries');
+  const content = node('div', '', 'archive-preview');
+  const status = node('p', file.archive.truncated ? 'Showing the first 1,000 entries.' : '', 'view-state');
+  status.hidden = !status.textContent;
+  container.append(navigation, list, status, content);
+  let folder = '';
+  let request = 0;
+
+  function showFolder(path) {
+    folder = path;
+    ++request;
+    clearFilePreview(view, content);
+    location.textContent = folder || 'Archive root';
+    up.disabled = !folder;
+    const children = new Map();
+    for (const entry of file.archive.entries) {
+      if (!entry.name.startsWith(folder)) continue;
+      const name = entry.name.slice(folder.length);
+      if (!name) continue;
+      const slash = name.indexOf('/');
+      const child = slash < 0 ? name : name.slice(0, slash + 1);
+      children.set(child, slash < 0 ? entry : null);
+    }
+    list.replaceChildren(...[...children].sort(([a], [b]) => a.localeCompare(b)).map(([name, entry]) => {
+      const button = node('button', entry ? name : '▸ ' + name);
+      button.type = 'button';
+      button.disabled = Boolean(entry && !entry.readable);
+      button.title = !entry ? 'Open folder' : entry.readable ? entry.size + ' bytes'
+        : 'Encrypted, unsupported compression, or over the 8 MB entry preview limit';
+      button.addEventListener('click', async () => {
+        if (!entry) { showFolder(folder + name); return; }
+        const current = ++request;
+        clearFilePreview(view, content);
+        content.textContent = 'Loading ' + name + '…';
+        try {
+          const result = await window.desk.previewArchiveEntry(session.id, file.relative, { index: entry.index, name: entry.name });
+          if (current !== request || !content.isConnected) return;
+          content.replaceChildren(node('strong', entry.name));
+          if (result.image || result.media) showFileMedia(view, content, result, name);
+          else content.append(node('pre', result.text));
+        } catch (error) {
+          if (current === request && content.isConnected) content.textContent = readableError(error);
+        }
+      });
+      return button;
+    }));
+    if (!children.size) list.append(node('p', 'This folder is empty.', 'view-state'));
+  }
+  up.addEventListener('click', () => {
+    const parent = parentDirectory(folder.slice(0, -1));
+    showFolder(parent ? parent + '/' : '');
+  });
+  showFolder('');
+}
+
 function showEditorFile(session, file) {
   const { view } = session;
   if (view.file?.model && view.editor.getModel() === view.file.model) {
@@ -110,18 +208,13 @@ function showEditorFile(session, file) {
   root.querySelector('.editor-toolbar').hidden = !file;
   heading.textContent = heading.title = file?.relative || '';
   view.fileEditor.hidden = !file?.model;
-  content.hidden = Boolean(file?.model || file?.image);
-  imagePreview.hidden = !file?.image;
-  imagePreview.replaceChildren();
-  if (file?.image) {
-    const image = document.createElement('img');
-    image.alt = file.relative.split('/').at(-1);
-    image.addEventListener('error', () => {
-      if (image.parentElement === imagePreview) image.replaceWith('This image could not be displayed.');
-    }, { once: true });
-    image.src = 'data:' + file.image.type + ';base64,' + file.image.base64;
-    imagePreview.append(image);
-  }
+  const rich = file?.image || file?.media || file?.archive;
+  content.hidden = Boolean(file?.model || rich);
+  imagePreview.hidden = !rich;
+  clearFilePreview(view, imagePreview);
+  imagePreview.classList.toggle('file-archive', Boolean(file?.archive));
+  if (file?.archive) showArchive(session, file, imagePreview);
+  else if (rich) showFileMedia(view, imagePreview, file, file.relative.split('/').at(-1));
   if (file?.model) {
     view.editor.setModel(file.model);
     if (file.position) view.editor.restoreViewState(file.position);
@@ -236,7 +329,7 @@ async function cacheFilePreview(session, relative, result) {
   const text = (result.text ?? '').replace(/\r\n|\r/g, '\n');
   const position = cached?.model && cached === view.file ? view.editor.saveViewState() : cached?.position;
   const file = { relative, revision: result.revision, text, mixedEndings: result.mixedEndings,
-    truncated: result.truncated, position, image: result.image,
+    truncated: result.truncated, position, image: result.image, media: result.media, archive: result.archive,
     preview: result.notice ?? (result.binary ? 'This file needs a binary or encoding-specific editor.' : result.text) };
   if (result.revision) {
     await monacoReady();
@@ -421,11 +514,14 @@ function revealFileDirectory(view, directory) {
   for (let path = directory; path; path = parentDirectory(path)) view.expandedFolders.add(path);
 }
 
-function configureFileDrop(session, target, directory) {
+const projectFileDragType = 'application/x-perona-file-selection';
+
+function configureFileDrop(session, target, directory, { external = true } = {}) {
   const { view } = session;
-  configureExternalDrop(target, files => importDroppedFiles(session, directory(), files));
-  const destination = () => {
-    if (!view.fileDrag || view.fileBusy || target.disabled) return;
+  if (external) configureExternalDrop(target, files => importDroppedFiles(session, directory(), files));
+  const destination = event => {
+    if (!event.dataTransfer?.types.includes(projectFileDragType) || !view.fileDrag?.length
+        || view.fileBusy || target.disabled) return;
     const folder = directory();
     const key = folder.toLowerCase();
     if (view.fileDrag.some(from => key === from.toLowerCase() || key.startsWith(from.toLowerCase() + '/'))
@@ -433,8 +529,9 @@ function configureFileDrop(session, target, directory) {
     return { folder, paths: view.fileDrag };
   };
   target.addEventListener('dragover', event => {
-    if (!destination()) return;
+    if (!destination(event)) return;
     event.preventDefault();
+    event.stopPropagation();
     event.dataTransfer.dropEffect = 'move';
     target.classList.add('file-directory-target');
   });
@@ -442,7 +539,7 @@ function configureFileDrop(session, target, directory) {
     if (!target.contains(event.relatedTarget)) target.classList.remove('file-directory-target');
   });
   target.addEventListener('drop', event => {
-    const destinationFolder = destination();
+    const destinationFolder = destination(event);
     target.classList.remove('file-directory-target');
     if (!destinationFolder) return;
     event.preventDefault();
@@ -664,6 +761,7 @@ fileDialog.addEventListener('close', async () => {
 });
 
 function disposeEditor(view) {
+  clearFilePreview(view, view.filesPanel.querySelector('.file-image'));
   view.editorDisposed = true;
   view.editor?.dispose();
   for (const file of view.files.values()) file.model?.dispose();

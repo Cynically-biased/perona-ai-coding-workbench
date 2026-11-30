@@ -1,6 +1,6 @@
 {
   "name": "perona",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "main": "main.cjs",
   "scripts": {
@@ -12,7 +12,8 @@
     "@xterm/xterm": "6.0.0",
     "electron-updater": "6.8.11",
     "monaco-editor": "0.52.2",
-    "node-pty": "1.1.0"
+    "node-pty": "1.1.0",
+    "yauzl": "3.3.0"
   },
   "devDependencies": {
     "electron": "45.4.1",

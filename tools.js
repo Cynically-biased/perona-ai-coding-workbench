@@ -57,9 +57,14 @@ function liftDragItem(event, source, count = 1) {
   floating.style.width = bounds.width + 'px';
   floating.style.height = bounds.height + 'px';
   floating.append(content);
-  if (count > 1) floating.append(node('span', count + ' items', 'drag-lift-count'));
   document.body.append(floating);
-  liftedDrag = { source, floating, x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+  const badge = count > 1 ? node('span', count + ' items', 'drag-lift-count') : null;
+  if (badge) {
+    badge.setAttribute('aria-hidden', 'true');
+    document.body.append(badge);
+  }
+  liftedDrag = { source, floating, badge, badgeWidth: badge?.offsetWidth, badgeHeight: badge?.offsetHeight,
+    x: event.clientX - bounds.left, y: event.clientY - bounds.top };
   updateDragLift(event);
   event.dataTransfer.setDragImage(emptyDragImage, 0, 0);
   source.classList.add('drag-source-lifted');
@@ -68,14 +73,20 @@ function liftDragItem(event, source, count = 1) {
 
 function updateDragLift(event) {
   if (!liftedDrag) return;
-  const { floating, x, y } = liftedDrag;
+  const { floating, badge, badgeWidth, badgeHeight, x, y } = liftedDrag;
   floating.style.transform = 'translate3d(' + (event.clientX - x) + 'px, ' + (event.clientY - y) + 'px, 0)';
+  if (badge) {
+    const left = Math.max(4, Math.min(event.clientX + 14, innerWidth - badgeWidth - 4));
+    const top = Math.max(4, Math.min(event.clientY + 18, innerHeight - badgeHeight - 4));
+    badge.style.transform = 'translate3d(' + left + 'px, ' + top + 'px, 0)';
+  }
 }
 
 function releaseDragItem() {
   if (!liftedDrag) return;
   liftedDrag.source.classList.remove('drag-source-lifted');
   liftedDrag.floating.remove();
+  liftedDrag.badge?.remove();
   liftedDrag = undefined;
   syncPreview();
 }

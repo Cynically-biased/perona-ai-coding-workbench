@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('desk', {
   history: (id, candidate, idle) => ipcRenderer.invoke('session-history', id, candidate, idle),
   files: (id, relative) => ipcRenderer.invoke('project-list', id, relative),
   preview: (id, relative) => ipcRenderer.invoke('project-preview', id, relative),
+  previewArchiveEntry: (id, relative, entry) => ipcRenderer.invoke('project-archive-entry', id, relative, entry),
   save: (id, relative, revision, text) => ipcRenderer.invoke('project-save', id, relative, revision, text),
   createEntry: (id, relative, type) => ipcRenderer.invoke('project-create', id, relative, type),
   moveEntry: (id, relative, target) => ipcRenderer.invoke('project-move', id, relative, target),

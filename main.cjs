@@ -13,11 +13,11 @@ const { createGameEngines } = require('./game-engine.cjs');
 const { createAppUpdates } = require('./app-updates.cjs');
 const { localHosts, suggestPreview } = require('./project-preview.cjs');
 const xampp = require('./xampp.cjs');
-const { registerInterface } = require('./app-protocol.cjs');
+const { registerInterface, fileMediaUrl } = require('./app-protocol.cjs');
 const { createHistory, resumeThread } = require('./history.cjs');
 const { openWorkspace } = require('./saved-workspace.cjs');
 const { gitStatus, gitAction, trackedGitPaths, cloneRepository } = require('./project-git.cjs');
-const { listFolder, previewFile, saveFile, createEntry, importFiles, moveEntry, removeEntry, projectChanges } = require('./project-files.cjs');
+const { listFolder, previewFile, previewArchiveEntry, saveFile, createEntry, importFiles, moveEntry, removeEntry, projectChanges } = require('./project-files.cjs');
 
 app.setName('Perona');
 const run = promisify(execFile);
@@ -578,7 +578,14 @@ register('terminal-copy', text => {
   clipboard.writeText(text);
 });
 register('terminal-paste', () => clipboard.readText());
-register('project-preview', (id, relative) => previewFile(projectFor(id).cwd, relative, { images: true }));
+register('project-preview', (id, relative) => {
+  const { cwd } = projectFor(id);
+  return previewFile(cwd, relative, { images: true, mediaUrl: (resolve, type) => fileMediaUrl(() => {
+    if (projectFor(id).cwd !== cwd) throw new Error('Project folder changed.');
+    return resolve();
+  }, type) });
+});
+register('project-archive-entry', (id, relative, entry) => previewArchiveEntry(projectFor(id).cwd, relative, entry));
 async function trackFileWork(operation) {
   fileOperations.add(operation);
   try {

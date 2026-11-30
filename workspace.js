@@ -209,10 +209,11 @@ async function loadFileBranch(session, directory, list) {
         button.setAttribute('aria-expanded', String(!branch.hidden));
         if (!branch.hidden) expanded.push([relative, branch]);
         configureFileDrop(session, row, () => relative);
-      }
+      } else configureFileDrop(session, row, () => directory, { external: false });
       row.addEventListener('contextmenu', event => showContextMenu(event, actions(), button));
       move.addEventListener('click', event => showContextMenu(event, actions(), move));
       button.draggable = true;
+      button.title += ' · Drag to move. Ctrl+click or Shift+click to select multiple items.';
       button.addEventListener('dragstart', event => {
         if (view.fileBusy) { event.preventDefault(); return; }
         if (contextMenu.matches(':popover-open')) contextMenu.hidePopover();
@@ -220,7 +221,7 @@ async function loadFileBranch(session, directory, list) {
         // Windows can request a copy while Ctrl is still held after selecting files.
         // The folder drop handler explicitly performs a move.
         event.dataTransfer.effectAllowed = 'copyMove';
-        event.dataTransfer.setData('text/plain', entry.name);
+        event.dataTransfer.setData(projectFileDragType, 'move');
         liftDragItem(event, row, view.fileDrag.length);
       });
       button.addEventListener('dragend', () => {

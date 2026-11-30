@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const { runGit } = require('./project-git.cjs');
+const { archiveLimit, mediaTypes, zipExtensions, inspectZip, inspectSqlite, binaryPreview } = require('./file-inspect.cjs');
 
 const run = promisify(execFile);
 const previewLimit = 160 * 1024;
@@ -198,10 +199,26 @@ function decodeFile(bytes, truncated = false) {
   }
 }
 
-async function previewFile(folder, relative, { images = false } = {}) {
+async function previewFile(folder, relative, { images = false, mediaUrl } = {}) {
   const target = await projectPath(folder, relative);
-  const imageType = images && imageTypes.get(path.extname(relative).toLowerCase());
+  const extension = path.extname(relative).toLowerCase();
+  const imageType = images && imageTypes.get(extension);
+  const mediaType = mediaUrl && mediaTypes.get(extension);
+  if (mediaType || (images && zipExtensions.has(extension))) {
+    if (!(await fs.stat(target)).isFile()) throw new Error('Select a regular file.');
+    if (mediaType) return { media: { type: mediaType, url: mediaUrl(() => projectPath(folder, relative), mediaType) } };
+    return { archive: await inspectZip(target) };
+  }
   const { bytes } = await readFileBytes(target, imageType ? imageLimit : editLimit);
+  if (images && bytes.subarray(0, 16).toString('ascii') === 'SQLite format 3\0') {
+    if ((await fs.stat(target)).size > 32 * 1024 * 1024) {
+      return { notice: 'SQLite databases larger than 32 MB cannot be previewed.' };
+    }
+    return { notice: inspectSqlite(target) };
+  }
+  if (images && ['504b0304', '504b0506'].includes(bytes.subarray(0, 4).toString('hex'))) {
+    return { archive: await inspectZip(target) };
+  }
   let image;
   if (imageType) {
     if (bytes.length > imageLimit) return { notice: 'Images larger than 20 MB cannot be previewed.' };
@@ -211,9 +228,25 @@ async function previewFile(folder, relative, { images = false } = {}) {
   const truncated = bytes.length > editLimit;
   const data = truncated ? bytes.subarray(0, previewLimit) : bytes;
   const decoded = decodeFile(data, truncated);
-  if (!decoded) return image ? { image } : { binary: true };
+  if (!decoded) return image ? { image } : images ? { notice: binaryPreview(bytes) } : { binary: true };
   return { text: decoded.text, truncated, revision: truncated ? null : revision(bytes),
     mixedEndings: decoded.endings.length > 1, image };
+}
+
+async function previewArchiveEntry(folder, relative, entry) {
+  if (!Number.isInteger(entry?.index) || entry.index < 0 || entry.index >= archiveLimit
+      || typeof entry.name !== 'string') throw new Error('Select an entry from the archive.');
+  const target = await projectPath(folder, relative);
+  if (!(await fs.stat(target)).isFile()) throw new Error('Select a regular file.');
+  const bytes = await inspectZip(target, entry);
+  const extension = path.extname(entry.name).toLowerCase();
+  const imageType = imageTypes.get(extension);
+  const mediaType = mediaTypes.get(extension);
+  if (imageType) return { image: { type: imageType, base64: bytes.toString('base64') } };
+  if (mediaType) return { media: { type: mediaType, url: 'data:' + mediaType + ';base64,' + bytes.toString('base64') } };
+  const truncated = bytes.length > previewLimit;
+  const decoded = decodeFile(bytes.subarray(0, previewLimit), truncated);
+  return { text: decoded ? decoded.text + (truncated ? '\n\n[Preview truncated]' : '') : binaryPreview(bytes) };
 }
 
 async function saveFile(folder, relative, expected, text) {
@@ -350,4 +383,4 @@ async function projectChanges(folder) {
   }
 }
 
-module.exports = { listFolder, previewFile, saveFile, createEntry, importFiles, moveEntry, removeEntry, projectChanges };
+module.exports = { listFolder, previewFile, previewArchiveEntry, saveFile, createEntry, importFiles, moveEntry, removeEntry, projectChanges };
