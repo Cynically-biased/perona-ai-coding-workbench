@@ -45,7 +45,7 @@ for (const type of ['dragover', 'drop']) {
   });
 }
 
-function liftDragItem(event, source) {
+function liftDragItem(event, source, count = 1) {
   releaseDragItem();
   const bounds = source.getBoundingClientRect();
   const floating = node('div', '', 'drag-lift');
@@ -57,6 +57,7 @@ function liftDragItem(event, source) {
   floating.style.width = bounds.width + 'px';
   floating.style.height = bounds.height + 'px';
   floating.append(content);
+  if (count > 1) floating.append(node('span', count + ' items', 'drag-lift-count'));
   document.body.append(floating);
   liftedDrag = { source, floating, x: event.clientX - bounds.left, y: event.clientY - bounds.top };
   updateDragLift(event);

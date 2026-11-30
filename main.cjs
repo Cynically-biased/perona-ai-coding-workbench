@@ -156,6 +156,7 @@ register('workspace-select', (...args) => workspace.select(...args));
 register('workspace-rename', (chat, name) => workspace.rename(chat, name));
 register('workspace-remove', chat => workspace.remove(chat));
 register('app-update-status', () => appUpdates.status());
+register('app-version', () => app.getVersion());
 register('app-update-check', download => appUpdates.check(download !== false));
 register('app-update-versions', () => appUpdates.earlierVersions());
 register('app-update-downgrade', version => appUpdates.downgrade(version));

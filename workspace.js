@@ -217,9 +217,11 @@ async function loadFileBranch(session, directory, list) {
         if (view.fileBusy) { event.preventDefault(); return; }
         if (contextMenu.matches(':popover-open')) contextMenu.hidePopover();
         view.fileDrag = view.fileSelection.paths.has(relative) ? selectedFileRoots(view) : [relative];
-        event.dataTransfer.effectAllowed = 'move';
+        // Windows can request a copy while Ctrl is still held after selecting files.
+        // The folder drop handler explicitly performs a move.
+        event.dataTransfer.effectAllowed = 'copyMove';
         event.dataTransfer.setData('text/plain', entry.name);
-        liftDragItem(event, row);
+        liftDragItem(event, row, view.fileDrag.length);
       });
       button.addEventListener('dragend', () => {
         view.fileDrag = undefined;

@@ -74,7 +74,7 @@ function configureGit(session) {
   });
   git.untrack.addEventListener('submit', async event => {
     event.preventDefault();
-    const paths = [...git.trackedSelection.selectedOptions].map(option => option.value);
+    const paths = [...git.trackedSelection.querySelectorAll('input:checked')].map(input => input.value);
     if (pathInput.value.trim()) paths.push(pathInput.value.trim());
     await removeGitSelection(session, paths);
   });
@@ -160,9 +160,19 @@ async function loadTrackedGitPaths(session) {
   const git = session.view.git;
   try {
     const paths = await window.desk.gitTrackedPaths(session.id);
-    const selected = new Set([...git.trackedSelection.selectedOptions].map(option => option.value));
+    const selected = new Set([...git.trackedSelection.querySelectorAll('input:checked')].map(input => input.value));
     git.tracked.replaceChildren(...paths.map(path => new Option(path, path)));
-    git.trackedSelection.replaceChildren(...paths.map(path => new Option(path, path, false, selected.has(path))));
+    git.trackedSelection.replaceChildren(...paths.map(path => {
+      const label = node('label');
+      const checkbox = node('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = path;
+      checkbox.checked = selected.has(path);
+      const name = node('span', path);
+      name.title = path;
+      label.append(checkbox, name);
+      return label;
+    }));
   } catch {
     git.tracked.replaceChildren();
     git.trackedSelection.replaceChildren();
@@ -250,7 +260,12 @@ async function refreshGit(session, action, data) {
       try {
         await window.desk.gitAction(session.id, action, data);
         if (action === 'change-origin') git.origin.reset();
-        else if (['commit', 'origin', 'untrack'].includes(action)) git[action].reset();
+        else if (['commit', 'origin', 'untrack'].includes(action)) {
+          git[action].reset();
+          if (action === 'untrack') {
+            for (const input of git.trackedSelection.querySelectorAll('input:checked')) input.checked = false;
+          }
+        }
         if (isViewVisible(session.view, 'changes')) loadChanges(session);
       } catch (failure) {
         error = readableError(failure);

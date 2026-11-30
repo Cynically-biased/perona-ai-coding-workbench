@@ -23,7 +23,7 @@
 </head>
 <body>
   <header class="toolbar">
-    <h1><img class="brand-portrait" src="perona.png" width="36" height="36" alt=""><span>Perona</span></h1>
+    <h1><img class="brand-portrait" src="perona.png" width="36" height="36" alt=""><span>Perona</span><small id="perona-version" title="Installed Perona version"></small></h1>
     <button id="project-menu" class="app-tool" data-toolbar-menu type="button" popovertarget="context-menu" aria-haspopup="menu" aria-controls="context-menu" aria-expanded="false">Menu</button>
     <button id="games-menu" class="app-tool" data-toolbar-menu type="button" popovertarget="context-menu" aria-haspopup="menu" aria-controls="context-menu" aria-expanded="false">Games</button>
     <button id="open-services" class="app-tool" type="button">Services</button>
@@ -184,11 +184,11 @@
                 </details>
                 <details class="git-untrack-panel">
                   <summary>Remove from Git</summary>
-                  <p>Stage removal of a tracked file or folder and keep its local copy.</p>
+                  <p>Check the tracked files or folders you want to remove from Git. Your local copies stay.</p>
                   <form class="git-untrack git-form">
                     <input aria-label="Tracked file or folder" placeholder="File or folder path" maxlength="4096">
                     <datalist class="git-tracked-paths"></datalist>
-                    <select class="git-tracked-selection" multiple size="5" aria-label="Select tracked files or folders" title="Ctrl+click for individual items or Shift+click for a range"></select>
+                    <div class="git-tracked-selection" role="group" aria-label="Tracked files and folders"></div>
                     <button type="submit">Remove from Git</button>
                   </form>
                 </details>

@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('desk', {
   copyTerminalText: text => ipcRenderer.invoke('terminal-copy', text),
   readTerminalClipboard: () => ipcRenderer.invoke('terminal-paste'),
   appUpdateStatus: () => ipcRenderer.invoke('app-update-status'),
+  appVersion: () => ipcRenderer.invoke('app-version'),
   checkAppUpdate: (download = true) => ipcRenderer.invoke('app-update-check', download),
   earlierAppVersions: () => ipcRenderer.invoke('app-update-versions'),
   downloadAppDowngrade: version => ipcRenderer.invoke('app-update-downgrade', version),

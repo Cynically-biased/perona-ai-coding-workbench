@@ -40,6 +40,7 @@ button:disabled { opacity: .5; cursor: default; }
 .brand-portrait {
   border-radius: 50%; box-shadow: 0 0 0 2px #321d2b, 0 0 0 3px #c37b9e;
 }
+#perona-version { color: var(--muted); font: 400 11px/1 "Segoe UI", sans-serif; white-space: nowrap; }
 .window-controls {
   -webkit-app-region: no-drag; display: flex; align-items: center;
   flex: none; gap: 2px; margin-left: auto;
@@ -374,7 +375,12 @@ dialog input {
 .git-tracked-selection {
   flex: 1 0 100%; min-width: 0; padding: 4px;
   border: 1px solid var(--line); border-radius: 6px; background: var(--terminal); color: var(--text);
+  max-height: 155px; overflow: auto;
 }
+.git-tracked-selection label { display: flex; align-items: center; gap: 8px; padding: 4px 6px; cursor: pointer; }
+.git-tracked-selection label:hover { background: var(--selected); }
+.git-tracked-selection input[type="checkbox"] { flex: none; width: auto; accent-color: var(--accent); }
+.git-tracked-selection span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .git-files small { color: var(--muted); }
 .activity-list { overflow: auto; margin: 0; padding: 8px 16px; list-style: none; }
 .activity-list:empty { display: none; }
@@ -443,6 +449,11 @@ body:not(.game-dev-mode) [data-game-only] { display: none; }
 .file-toolbar button { flex: none; padding-inline: 8px; }
 .file-list-row { display: flex; align-items: center; min-width: 0; gap: 1px; }
 .file-list-row .file-entry { flex: 1; min-width: 0; }
+.file-entry[draggable="true"] { user-select: none; cursor: grab; }
+.drag-lift-count {
+  position: absolute; right: 4px; top: 4px; padding: 2px 7px; border-radius: 10px;
+  background: var(--accent); color: var(--terminal); font-size: 11px; font-weight: 650;
+}
 .file-list-row:has(.file-entry[aria-current="true"]) {
   background: var(--selected); box-shadow: inset 3px 0 var(--accent); border-radius: 6px;
 }
@@ -564,7 +575,7 @@ body:has(.perona-pet[data-dragging], #context-menu:popover-open) #local-preview 
   background: var(--panel); color: var(--text); border-radius: 6px; overflow: hidden;
   outline: 1px solid var(--accent); box-shadow: 0 7px 20px #110916ad;
 }
-.drag-lift > * {
+.drag-lift > :not(.drag-lift-count) {
   position: relative; inset: auto; width: 100% !important; height: 100% !important; margin: 0;
 }
 .drag-lift > [data-view] { text-align: center; background: var(--selected); color: var(--text); }

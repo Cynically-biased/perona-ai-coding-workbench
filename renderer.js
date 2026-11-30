@@ -25,6 +25,9 @@ function showAppUpdate({ state, version, downgrade }) {
 }
 
 window.desk.onAppUpdate(showAppUpdate);
+window.desk.appVersion().then(version => {
+  document.getElementById('perona-version').textContent = 'v' + version;
+}).catch(setError);
 window.desk.appUpdateStatus().then(showAppUpdate).catch(setError);
 versionsButton.addEventListener('click', async () => {
   if (readingVersions) return;
