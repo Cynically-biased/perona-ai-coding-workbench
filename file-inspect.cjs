@@ -4,6 +4,7 @@ const archiveLimit = 1000;
 const archivePreviewLimit = 8 * 1024 * 1024;
 const zipExtensions = new Set(['.zip', '.jar', '.apk', '.epub', '.docx', '.xlsx', '.pptx', '.odt', '.ods', '.odp']);
 const mediaTypes = new Map([
+  ['.pdf', 'application/pdf'],
   ['.mp3', 'audio/mpeg'], ['.wav', 'audio/wav'], ['.flac', 'audio/flac'], ['.aac', 'audio/aac'],
   ['.oga', 'audio/ogg'], ['.ogg', 'audio/ogg'], ['.opus', 'audio/ogg'], ['.m4a', 'audio/mp4'],
   ['.mp4', 'video/mp4'], ['.m4v', 'video/mp4'], ['.mov', 'video/quicktime'],

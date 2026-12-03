@@ -2,15 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src perona://media data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src perona://media data:; style-src 'self' 'unsafe-inline'; connect-src 'self' perona://media; worker-src 'self' blob:; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Perona</title>
   <link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css">
   <link rel="stylesheet" href="style.css">
   <script defer src="node_modules/@xterm/xterm/lib/xterm.js"></script>
   <script defer src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+  <script defer src="node_modules/papaparse/papaparse.min.js"></script>
   <script defer src="node_modules/monaco-editor/min/vs/loader.js"></script>
   <script defer src="editor.js"></script>
+  <script defer src="pdf-preview.js"></script>
+  <script defer src="file-navigation.js"></script>
   <script defer src="tools.js"></script>
   <script defer src="git.js"></script>
   <script defer src="terminal-ui.js"></script>
@@ -119,6 +122,7 @@
         <section class="project-view files-view" data-panel="files" aria-label="Project files" hidden>
           <div class="view-heading file-toolbar">
             <strong class="file-location">Project root</strong>
+            <button class="file-quick-open" type="button" title="Quick Open (Ctrl+P)">Quick Open</button>
             <button class="new-file" type="button">New file</button>
             <button class="new-directory" type="button">New folder</button>
             <button class="file-refresh" type="button">Refresh</button>
@@ -130,6 +134,8 @@
               <div class="file-tabs" aria-label="Open files" hidden></div>
               <div class="editor-toolbar" hidden>
                 <div class="preview-heading"></div>
+                <button class="file-reveal" type="button" title="Reveal in Files">Reveal</button>
+                <button class="file-format-preview" type="button" aria-pressed="false" hidden>Preview</button>
                 <button class="file-reload" type="button">Reload</button>
                 <button class="file-save" type="button" disabled>Save</button>
               </div>
@@ -244,64 +250,92 @@
       </div>
     </form>
   </dialog>
+  <dialog id="quick-open-dialog" aria-labelledby="quick-open-title">
+    <h2 id="quick-open-title">Quick Open</h2>
+    <input id="quick-open-query" type="search" aria-label="File name or path" placeholder="Find a file by name or path" autofocus>
+    <p id="quick-open-status" class="view-state" role="status"></p>
+    <div id="quick-open-results" aria-label="Matching files"></div>
+    <form method="dialog" class="dialog-actions"><button>Close</button></form>
+  </dialog>
   <dialog id="services-dialog" class="tool-dialog" aria-labelledby="services-title">
     <header class="xampp-heading">
       <div><h2 id="services-title">Services</h2></div>
       <button id="xampp-close" type="button">Close</button>
     </header>
-    <section id="project-service" hidden aria-labelledby="project-service-title">
-      <h3 id="project-service-title">Project web server</h3>
-      <p class="view-state" id="project-service-folder"></p>
-      <div class="project-service-fields">
-        <label>Server type <select id="project-service-kind">
-          <option value="django">Django</option>
-          <option value="fastapi">FastAPI</option>
-          <option value="custom">Custom command</option>
-        </select></label>
-        <label><span id="project-service-target-label">Start command</span><input id="project-service-target" spellcheck="false"></label>
-        <label id="project-service-python-row">Python executable <input id="project-service-python" placeholder="Auto-detect .venv or Python on PATH" spellcheck="false"></label>
-        <label>Preview URL <input id="project-service-url" spellcheck="false"></label>
-      </div>
-      <div class="xampp-utilities">
-        <button type="button" data-project-service="save">Save</button>
-        <button type="button" data-project-service="start">Start</button>
-        <button type="button" data-project-service="stop">Stop</button>
-        <button type="button" data-project-service="restart">Restart</button>
-        <button type="button" data-project-service="preview">Open Preview</button>
-      </div>
-      <p class="view-state" id="project-service-status" role="status"></p>
-      <details>
-        <summary>Server logs</summary>
-        <pre class="diff-content" id="project-service-log"></pre>
-      </details>
-    </section>
-    <h3 class="xampp-section-heading">XAMPP Control Panel</h3>
-    <p id="xampp-root" class="view-state"></p>
-    <nav class="xampp-utilities" aria-label="XAMPP utilities">
-      <button id="xampp-panel-config" type="button">Config</button>
-      <button id="xampp-netstat" type="button">Netstat</button>
-      <button type="button" data-xampp-utility="shell">Shell</button>
-      <button type="button" data-xampp-utility="explorer">Explorer</button>
-      <button type="button" data-xampp-utility="windows-services">Windows Services</button>
-      <button type="button" data-xampp-utility="help">Help</button>
-    </nav>
-    <p id="xampp-message" class="view-state" role="status" hidden></p>
-    <div class="xampp-table-wrap">
-      <table class="xampp-table">
-        <thead><tr><th>Service</th><th>Module</th><th>PID</th><th>Ports</th><th>Actions</th></tr></thead>
-        <tbody id="services-list"></tbody>
-      </table>
+    <div class="services-tabs" role="tablist" aria-label="Services">
+      <button id="services-project-tab" type="button" role="tab" aria-selected="true" aria-controls="services-project-panel">Project web server</button>
+      <button id="services-xampp-tab" type="button" role="tab" aria-selected="false" aria-controls="services-xampp-panel" tabindex="-1">XAMPP</button>
     </div>
-    <section id="xampp-detail" aria-label="XAMPP details" hidden>
-      <div class="xampp-detail-bar">
-        <strong id="xampp-detail-title"></strong>
-        <select id="xampp-config-path" aria-label="Configuration file" hidden></select>
-        <button id="xampp-config-save" type="button" hidden>Save</button>
-        <button id="xampp-detail-close" type="button">Close details</button>
+    <div id="services-project-panel" role="tabpanel" aria-labelledby="services-project-tab" tabindex="0">
+      <p class="view-state" id="services-no-project" hidden>Open a project to configure its web server.</p>
+      <section id="project-service" hidden aria-labelledby="project-service-title">
+        <header class="project-service-overview">
+          <div class="project-service-heading">
+            <div>
+              <h3 id="project-service-title">Project web server</h3>
+              <p class="view-state" id="project-service-folder"></p>
+            </div>
+            <span id="project-service-state" data-state="loading">Loading</span>
+          </div>
+          <p class="view-state" id="project-service-status" role="status"></p>
+          <div class="project-service-actions" role="group" aria-label="Server controls">
+            <button type="button" class="project-service-start" data-project-service="start">Start server</button>
+            <button type="button" data-project-service="stop">Stop</button>
+            <button type="button" data-project-service="restart">Restart</button>
+            <button type="button" class="project-service-preview" data-project-service="preview">Open Preview</button>
+          </div>
+        </header>
+        <section class="project-service-setup" aria-labelledby="project-service-setup-title">
+          <div class="project-service-heading">
+            <h4 id="project-service-setup-title">Server configuration</h4>
+            <button type="button" data-project-service="save">Save configuration</button>
+          </div>
+          <div class="project-service-fields">
+          <label>Server type <select id="project-service-kind">
+            <option value="django">Django</option>
+            <option value="fastapi">FastAPI</option>
+            <option value="custom">Custom command</option>
+          </select></label>
+          <label><span id="project-service-target-label">Start command</span><input id="project-service-target" spellcheck="false"></label>
+          <label id="project-service-python-row">Python executable <input id="project-service-python" placeholder="Auto-detect .venv or Python on PATH" spellcheck="false"></label>
+          <label>Preview URL <input id="project-service-url" spellcheck="false"></label>
+          </div>
+        </section>
+        <details class="project-service-logs">
+          <summary>Server logs</summary>
+          <pre class="diff-content" id="project-service-log"></pre>
+        </details>
+      </section>
+    </div>
+    <div id="services-xampp-panel" role="tabpanel" aria-labelledby="services-xampp-tab" tabindex="0" hidden>
+      <h3 class="xampp-section-heading">XAMPP Control Panel</h3>
+      <p id="xampp-root" class="view-state"></p>
+      <nav class="xampp-utilities" aria-label="XAMPP utilities">
+        <button id="xampp-panel-config" type="button">Config</button>
+        <button id="xampp-netstat" type="button">Netstat</button>
+        <button type="button" data-xampp-utility="shell">Shell</button>
+        <button type="button" data-xampp-utility="explorer">Explorer</button>
+        <button type="button" data-xampp-utility="windows-services">Windows Services</button>
+        <button type="button" data-xampp-utility="help">Help</button>
+      </nav>
+      <p id="xampp-message" class="view-state" role="status" hidden></p>
+      <div class="xampp-table-wrap">
+        <table class="xampp-table">
+          <thead><tr><th>Service</th><th>Module</th><th>PID</th><th>Ports</th><th>Actions</th></tr></thead>
+          <tbody id="services-list"></tbody>
+        </table>
       </div>
-      <pre id="service-log" class="diff-content" aria-label="Module log" hidden></pre>
-      <textarea id="xampp-config-text" aria-label="Configuration contents" spellcheck="false" hidden></textarea>
-    </section>
+      <section id="xampp-detail" aria-label="XAMPP details" hidden>
+        <div class="xampp-detail-bar">
+          <strong id="xampp-detail-title"></strong>
+          <select id="xampp-config-path" aria-label="Configuration file" hidden></select>
+          <button id="xampp-config-save" type="button" hidden>Save</button>
+          <button id="xampp-detail-close" type="button">Close details</button>
+        </div>
+        <pre id="service-log" class="diff-content" aria-label="Module log" hidden></pre>
+        <textarea id="xampp-config-text" aria-label="Configuration contents" spellcheck="false" hidden></textarea>
+      </section>
+    </div>
   </dialog>
   <template id="chat-row">
     <li class="chat-row">

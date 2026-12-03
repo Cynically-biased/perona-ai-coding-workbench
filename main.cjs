@@ -19,7 +19,7 @@ const { registerInterface, fileMediaUrl } = require('./app-protocol.cjs');
 const { createHistory, resumeThread } = require('./history.cjs');
 const { openWorkspace } = require('./saved-workspace.cjs');
 const { gitStatus, gitAction, trackedGitPaths, cloneRepository } = require('./project-git.cjs');
-const { listFolder, previewFile, previewArchiveEntry, saveFile, createEntry, importFiles, moveEntry, removeEntry, projectChanges } = require('./project-files.cjs');
+const { listFolder, quickOpenFiles, previewFile, previewArchiveEntry, saveFile, createEntry, importFiles, moveEntry, removeEntry, projectChanges } = require('./project-files.cjs');
 
 app.setName('Perona');
 const run = promisify(execFile);
@@ -513,6 +513,7 @@ register('session-history', (id, candidate, idle) => projectFor(id).history(
   typeof candidate === 'string' ? candidate : '', idle === true));
 
 register('project-list', (id, relative) => listFolder(projectFor(id).cwd, relative));
+register('project-quick-open', id => quickOpenFiles(projectFor(id).cwd));
 register('terminal-copy', text => {
   if (typeof text !== 'string') throw new Error('Select terminal text to copy.');
   clipboard.writeText(text);
@@ -854,7 +855,7 @@ function openEditor() {
   window.webContents.on('before-input-event', handleInterfaceZoomShortcut);
   window.webContents.on('before-input-event', (_event, input) => {
     const signature = previewInputSignature(input);
-    window.webContents.setIgnoreMenuShortcuts(['0:F5', '1:KeyR'].includes(signature)
+    window.webContents.setIgnoreMenuShortcuts(['0:F5', '1:KeyR', '1:KeyP'].includes(signature)
       || previewRefreshBindings.includes(signature));
   });
   window.webContents.on('did-attach-webview', (_event, guest) => {

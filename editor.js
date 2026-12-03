@@ -37,6 +37,13 @@ function monacoReady() {
 function configureEditor(session) {
   const { view } = session;
   const root = view.filesPanel = view.root.querySelector('[data-panel="files"]');
+  root.querySelector('.file-quick-open').addEventListener('click', () => openQuickFiles(session));
+  root.querySelector('.file-reveal').addEventListener('click', () => revealEditorFile(session));
+  root.querySelector('.file-format-preview').addEventListener('click', () => {
+    if (view.fileBusy || !view.file) return;
+    view.file.formatted = !view.file.formatted;
+    showEditorFile(session, view.file);
+  });
   const projectRoot = root.querySelector('.file-location');
   projectRoot.title = 'Drop files here to place them in the project root';
   configureFileDrop(session, projectRoot, () => '');
@@ -94,6 +101,7 @@ function updateEditor(view, status = '') {
 
 function clearFilePreview(view, container) {
   view.fileMediaObserver?.disconnect();
+  for (const pdf of container.querySelectorAll('.pdf-preview')) pdf.disposePreview();
   for (const media of container.querySelectorAll('audio,video')) {
     media.pause();
     media.removeAttribute('src');
@@ -103,6 +111,10 @@ function clearFilePreview(view, container) {
 }
 
 function showFileMedia(view, container, result, name) {
+  if (result.media?.type === 'application/pdf') {
+    showPdfPreview(container, result.media, name);
+    return;
+  }
   let element;
   if (result.image) {
     element = document.createElement('img');
@@ -130,64 +142,95 @@ function showFileMedia(view, container, result, name) {
 
 function showArchive(session, file, container) {
   const { view } = session;
-  const navigation = node('div', '', 'archive-navigation');
-  const up = node('button', 'Up');
-  up.type = 'button';
-  const location = node('span');
-  navigation.append(up, location);
-  const list = node('div', '', 'archive-entries');
-  const content = node('div', '', 'archive-preview');
-  const status = node('p', file.archive.truncated ? 'Showing the first 1,000 entries.' : '', 'view-state');
-  status.hidden = !status.textContent;
-  container.append(navigation, list, status, content);
-  let folder = '';
-  let request = 0;
-
-  function showFolder(path) {
-    folder = path;
-    ++request;
-    clearFilePreview(view, content);
-    location.textContent = folder || 'Archive root';
-    up.disabled = !folder;
-    const children = new Map();
-    for (const entry of file.archive.entries) {
-      if (!entry.name.startsWith(folder)) continue;
-      const name = entry.name.slice(folder.length);
-      if (!name) continue;
-      const slash = name.indexOf('/');
-      const child = slash < 0 ? name : name.slice(0, slash + 1);
-      children.set(child, slash < 0 ? entry : null);
-    }
-    list.replaceChildren(...[...children].sort(([a], [b]) => a.localeCompare(b)).map(([name, entry]) => {
-      const button = node('button', entry ? name : '▸ ' + name);
-      button.type = 'button';
-      button.disabled = Boolean(entry && !entry.readable);
-      button.title = !entry ? 'Open folder' : entry.readable ? entry.size + ' bytes'
-        : 'Encrypted, unsupported compression, or over the 8 MB entry preview limit';
-      button.addEventListener('click', async () => {
-        if (!entry) { showFolder(folder + name); return; }
-        const current = ++request;
-        clearFilePreview(view, content);
-        content.textContent = 'Loading ' + name + '…';
-        try {
-          const result = await window.desk.previewArchiveEntry(session.id, file.relative, { index: entry.index, name: entry.name });
-          if (current !== request || !content.isConnected) return;
-          content.replaceChildren(node('strong', entry.name));
-          if (result.image || result.media) showFileMedia(view, content, result, name);
-          else content.append(node('pre', result.text));
-        } catch (error) {
-          if (current === request && content.isConnected) content.textContent = readableError(error);
-        }
-      });
-      return button;
-    }));
-    if (!children.size) list.append(node('p', 'This folder is empty.', 'view-state'));
+  const list = node('nav', '', 'archive-entries');
+  list.setAttribute('aria-label', 'Archive files');
+  const content = node('section', '', 'archive-preview');
+  const heading = node('p', 'Select a file to preview it.', 'archive-location');
+  const preview = node('div', '', 'archive-entry-content');
+  content.append(heading, preview);
+  const layout = node('div', '', 'archive-layout');
+  layout.append(list, content);
+  if (file.archive.truncated) {
+    container.append(node('p', 'Showing the first 1,000 entries.', 'view-state'));
   }
-  up.addEventListener('click', () => {
-    const parent = parentDirectory(folder.slice(0, -1));
-    showFolder(parent ? parent + '/' : '');
-  });
-  showFolder('');
+  container.append(layout);
+  const root = new Map();
+  for (const entry of file.archive.entries) {
+    const parts = entry.name.split('/').filter(Boolean);
+    let children = root;
+    parts.forEach((name, index) => {
+      const directory = index < parts.length - 1 || entry.directory;
+      const key = directory ? name + '/' : name;
+      if (!children.has(key)) children.set(key, directory
+        ? { name, children: new Map() } : { name, entry });
+      if (directory) children = children.get(key).children;
+    });
+  }
+  let request = 0;
+  let selected;
+
+  async function openEntry(button, entry, name) {
+    selected?.removeAttribute('aria-current');
+    selected = button;
+    button.setAttribute('aria-current', 'true');
+    const current = ++request;
+    clearFilePreview(view, preview);
+    heading.textContent = heading.title = entry.name;
+    preview.textContent = 'Loading…';
+    try {
+      const result = await window.desk.previewArchiveEntry(session.id, file.relative, {
+        index: entry.index, name: entry.name
+      });
+      if (current !== request || !preview.isConnected) return;
+      preview.replaceChildren();
+      if (result.image || result.media) showFileMedia(view, preview, result, name);
+      else preview.append(node('pre', result.text || 'This file is empty.'));
+    } catch (error) {
+      if (current === request && preview.isConnected) preview.textContent = readableError(error);
+    }
+  }
+
+  function renderEntries(entries, parent) {
+    for (const { name, entry, children } of [...entries.values()]
+      .sort((a, b) => Number(Boolean(b.children)) - Number(Boolean(a.children)) || a.name.localeCompare(b.name))) {
+      const row = node('div', '', 'file-list-row');
+      const button = node('button', '', children ? 'file-entry directory' : 'file-entry');
+      button.type = 'button';
+      if (entry) button.append(fileFormatBadge(name));
+      button.append(node('span', name, 'file-name'));
+      row.append(button);
+      parent.append(row);
+      if (children) {
+        const branch = node('div', '', 'file-children');
+        branch.hidden = true;
+        button.setAttribute('aria-expanded', 'false');
+        button.addEventListener('click', () => {
+          if (branch.hidden && !branch.childNodes.length) {
+            if (children.size) renderEntries(children, branch);
+            else branch.append(node('p', 'Empty folder', 'view-state'));
+          }
+          branch.hidden = !branch.hidden;
+          button.setAttribute('aria-expanded', String(!branch.hidden));
+        });
+        parent.append(branch);
+      } else {
+        button.title = entry.name;
+        button.addEventListener('click', () => {
+          if (entry.readable) return openEntry(button, entry, name);
+          selected?.removeAttribute('aria-current');
+          selected = button;
+          button.setAttribute('aria-current', 'true');
+          ++request;
+          clearFilePreview(view, preview);
+          heading.textContent = heading.title = entry.name;
+          preview.textContent = 'This entry cannot be previewed. It may be encrypted, use unsupported compression, or exceed 8 MB.';
+        });
+      }
+    }
+  }
+
+  if (root.size) renderEntries(root, list);
+  else list.append(node('p', 'This archive is empty.', 'view-state'));
 }
 
 function showEditorFile(session, file) {
@@ -207,13 +250,21 @@ function showEditorFile(session, file) {
   const imagePreview = root.querySelector('.file-image');
   root.querySelector('.editor-toolbar').hidden = !file;
   heading.textContent = heading.title = file?.relative || '';
-  view.fileEditor.hidden = !file?.model;
-  const rich = file?.image || file?.media || file?.archive;
+  const format = file?.model && formattedFileType(file.relative);
+  const formatted = format && file.formatted;
+  const formatButton = root.querySelector('.file-format-preview');
+  formatButton.hidden = !format;
+  formatButton.textContent = formatted ? 'Show source' : 'Preview';
+  formatButton.setAttribute('aria-pressed', String(Boolean(formatted)));
+  view.fileEditor.hidden = !file?.model || Boolean(formatted);
+  const rich = file?.image || file?.media || file?.archive || formatted;
   content.hidden = Boolean(file?.model || rich);
   imagePreview.hidden = !rich;
   clearFilePreview(view, imagePreview);
   imagePreview.classList.toggle('file-archive', Boolean(file?.archive));
-  if (file?.archive) showArchive(session, file, imagePreview);
+  imagePreview.classList.toggle('file-formatted', Boolean(formatted));
+  if (formatted) showFormattedFile(imagePreview, format, file.model.getValue());
+  else if (file?.archive) showArchive(session, file, imagePreview);
   else if (rich) showFileMedia(view, imagePreview, file, file.relative.split('/').at(-1));
   if (file?.model) {
     view.editor.setModel(file.model);
@@ -329,6 +380,7 @@ async function cacheFilePreview(session, relative, result) {
   const text = (result.text ?? '').replace(/\r\n|\r/g, '\n');
   const position = cached?.model && cached === view.file ? view.editor.saveViewState() : cached?.position;
   const file = { relative, revision: result.revision, text, mixedEndings: result.mixedEndings,
+    formatted: cached?.formatted,
     truncated: result.truncated, position, image: result.image, media: result.media, archive: result.archive,
     preview: result.notice ?? (result.binary ? 'This file needs a binary or encoding-specific editor.' : result.text) };
   if (result.revision) {

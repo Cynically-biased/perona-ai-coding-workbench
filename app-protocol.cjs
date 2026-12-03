@@ -26,6 +26,10 @@ async function serveMedia(request, token) {
       'Content-Type': entry.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox"
     };
+    if (entry.type === 'application/pdf') {
+      headers['Access-Control-Allow-Origin'] = 'perona://app';
+      headers['Access-Control-Expose-Headers'] = 'Accept-Ranges, Content-Range';
+    }
     let start = 0, end = size - 1, status = 200;
     const range = request.headers.get('range');
     if (range && request.method === 'GET') {
@@ -55,12 +59,12 @@ async function serveMedia(request, token) {
 const assets = new Set([
   'index.html', 'startup.html', 'style.css', 'renderer.js', 'workspace.js', 'dock.js', 'dock-model.js', 'editor.js', 'tools.js', 'git.js', 'settings.js',
   'perona.png', 'codex-logo.png', 'claude-logo.png', 'monaco-worker.js', 'perona-pet.js', 'terminal-ui.js',
-  'terminal-tools-ui.js'
+  'terminal-tools-ui.js', 'pdf-preview.js', 'file-navigation.js'
 ]);
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'perona',
-  privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true, stream: true }
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, codeCache: true, stream: true }
 }]);
 
 function registerInterface(root) {
@@ -68,7 +72,7 @@ function registerInterface(root) {
     const url = new URL(request.url);
     if (url.hostname === 'media') return serveMedia(request, url.pathname.slice(1));
     const relative = decodeURIComponent(url.pathname.slice(1));
-    const dependencies = /^(?:node_modules\/@xterm\/(?:xterm|addon-fit)\/(?:css|lib)\/|node_modules\/monaco-editor\/min\/vs\/)/;
+    const dependencies = /^(?:node_modules\/@xterm\/(?:xterm|addon-fit)\/(?:css|lib)\/|node_modules\/monaco-editor\/min\/vs\/|node_modules\/pdfjs-dist\/(?:build\/(?:pdf|pdf\.worker)\.mjs$|cmaps\/|standard_fonts\/|wasm\/)|node_modules\/(?:marked\/lib\/marked\.esm\.js|dompurify\/dist\/purify\.es\.mjs|papaparse\/papaparse\.min\.js)$)/;
     if (url.hostname !== 'app' || relative.includes('\\') || relative.split('/').some(part => part === '..')
         || (!assets.has(relative) && !dependencies.test(relative))) {
       return new Response(null, { status: 404 });

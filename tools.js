@@ -1,4 +1,8 @@
 const servicesDialog = document.querySelector('#services-dialog');
+const serviceTabs = [...servicesDialog.querySelectorAll('[role="tab"]')];
+const xamppPanel = document.getElementById('services-xampp-panel');
+const projectServerPanel = document.getElementById('services-project-panel');
+let activeServiceTab;
 const confirmDialog = document.querySelector('#confirm-dialog');
 const contextMenu = document.querySelector('#context-menu');
 let confirmationPending = false;
@@ -589,7 +593,7 @@ async function moduleAction(service, action, button) {
 }
 
 async function renderServices() {
-  if (!servicesDialog.open || servicesReading) return;
+  if (!servicesDialog.open || xamppPanel.hidden || servicesReading) return;
   servicesReading = true;
   const list = servicesDialog.querySelector('#services-list');
   try {
@@ -635,11 +639,42 @@ async function renderServices() {
   }
 }
 
+function selectServiceTab(tab) {
+  activeServiceTab = tab;
+  for (const candidate of serviceTabs) {
+    const selected = candidate === tab;
+    candidate.setAttribute('aria-selected', String(selected));
+    candidate.tabIndex = selected ? 0 : -1;
+    document.getElementById(candidate.getAttribute('aria-controls')).hidden = !selected;
+  }
+  if (projectServerPanel.hidden) {
+    autoOpenService = false;
+    renderServices();
+  } else renderProjectService();
+}
+
+for (const tab of serviceTabs) {
+  tab.addEventListener('click', () => selectServiceTab(tab));
+  tab.addEventListener('keydown', event => {
+    const index = serviceTabs.indexOf(tab);
+    const next = {
+      ArrowLeft: (index + serviceTabs.length - 1) % serviceTabs.length,
+      ArrowRight: (index + 1) % serviceTabs.length,
+      Home: 0,
+      End: serviceTabs.length - 1
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    selectServiceTab(serviceTabs[next]);
+    serviceTabs[next].focus();
+  });
+}
+
 document.querySelector('#open-services').addEventListener('click', () => {
   servicesDialog.showModal();
   openProjectService();
+  selectServiceTab(activeServiceTab ?? serviceTabs[currentProject() ? 0 : 1]);
   syncPreview();
-  renderServices();
 });
 for (const dialog of document.querySelectorAll('dialog')) dialog.addEventListener('close', syncPreview);
 
@@ -689,11 +724,11 @@ async function openServicePreview(session, url) {
 
 async function renderProjectService() {
   const session = serviceSession;
-  if (!servicesDialog.open || !session || serviceReading) return;
+  if (!servicesDialog.open || projectServerPanel.hidden || !session || serviceReading) return;
   serviceReading = true;
   try {
     const snapshot = await window.desk.readProjectService(session.id);
-    if (!servicesDialog.open || session !== serviceSession) return;
+    if (!servicesDialog.open || projectServerPanel.hidden || session !== serviceSession) return;
     if (!serviceSnapshot) {
       for (const [field, value] of Object.entries(snapshot.profile)) serviceField(field).value = value;
       syncServiceFields();
@@ -705,14 +740,18 @@ async function renderProjectService() {
     serviceButtons.restart.disabled = serviceActionBusy || !running;
     serviceButtons.save.disabled = serviceActionBusy;
     serviceButtons.preview.disabled = serviceActionBusy || snapshot.state !== 'ready';
+    const state = serviceField('state');
+    state.dataset.state = snapshot.state;
+    state.textContent = { starting: 'Starting', ready: 'Ready', running: 'Running', stopped: 'Stopped' }[snapshot.state];
     serviceField('status').textContent = serviceError || snapshot.message || {
-      starting: 'Waiting for the preview server…', ready: 'Ready · ' + snapshot.url,
-      running: 'Running', stopped: 'Stopped'
+      starting: 'Waiting for the preview server…', ready: 'Listening at ' + snapshot.url,
+      running: 'Waiting for the configured preview URL.', stopped: 'Start the server to open its preview.'
     }[snapshot.state];
     const log = serviceField('log');
-    if (log.textContent !== snapshot.log) {
+    const output = snapshot.log || 'Server output will appear here.';
+    if (log.textContent !== output) {
       const wasAtBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
-      log.textContent = snapshot.log;
+      log.textContent = output;
       if (wasAtBottom) log.scrollTop = log.scrollHeight;
     }
     if (snapshot.state === 'ready' && autoOpenService && !serviceActionBusy && !hasUnsavedServiceConfig()) {
@@ -735,7 +774,7 @@ for (const [action, button] of Object.entries(serviceButtons)) {
     const profile = Object.fromEntries(['kind', 'target', 'url', 'python'].map(field => [field, serviceField(field).value]));
     try {
       await window.desk.controlProjectService(serviceSession.id, action, profile);
-      autoOpenService = action === 'start' || action === 'restart';
+      autoOpenService = !projectServerPanel.hidden && (action === 'start' || action === 'restart');
     } catch (error) {
       serviceError = readableError(error);
     } finally {
@@ -751,10 +790,12 @@ function openProjectService() {
   serviceError = '';
   autoOpenService = false;
   projectServicePanel.hidden = !serviceSession;
+  document.getElementById('services-no-project').hidden = Boolean(serviceSession);
   if (!serviceSession) return;
   serviceField('folder').textContent = serviceSession.folder;
-  serviceField('log').textContent = '';
+  serviceField('log').textContent = 'Server output will appear here.';
+  serviceField('state').dataset.state = 'loading';
+  serviceField('state').textContent = 'Loading';
   serviceField('status').textContent = 'Loading project service…';
   for (const control of Object.values(serviceButtons)) control.disabled = true;
-  renderProjectService();
 }

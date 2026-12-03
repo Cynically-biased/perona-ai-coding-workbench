@@ -68,6 +68,7 @@ contextBridge.exposeInMainWorld('desk', {
   xamppConfigSave: (id, relative, revision, text) => ipcRenderer.invoke('xampp-config-save', id, relative, revision, text),
   history: (id, candidate, idle) => ipcRenderer.invoke('session-history', id, candidate, idle),
   files: (id, relative) => ipcRenderer.invoke('project-list', id, relative),
+  quickOpenFiles: id => ipcRenderer.invoke('project-quick-open', id),
   preview: (id, relative) => ipcRenderer.invoke('project-preview', id, relative),
   previewArchiveEntry: (id, relative, entry) => ipcRenderer.invoke('project-archive-entry', id, relative, entry),
   save: (id, relative, revision, text) => ipcRenderer.invoke('project-save', id, relative, revision, text),

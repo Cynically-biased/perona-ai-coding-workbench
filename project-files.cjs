@@ -59,6 +59,33 @@ async function listFolder(folder, relative) {
   return { entries: listed, truncated: visible.length > directoryLimit };
 }
 
+async function quickOpenFiles(folder) {
+  const root = await fs.realpath(folder);
+  const pending = [''];
+  const files = [];
+  let scanned = 0;
+  for (let index = 0; index < pending.length; index++) {
+    const relative = pending[index];
+    const dir = await (async () => {
+      const target = await fs.realpath(path.join(root, relative));
+      if (!inside(root, target) || path.relative(root, target).toLowerCase().split(path.sep).includes('.git')) return null;
+      return fs.opendir(target);
+    })().catch(error => {
+      if (relative && ['ENOENT', 'EPERM', 'EACCES'].includes(error.code)) return null;
+      throw error;
+    });
+    if (!dir) continue;
+    for await (const entry of dir) {
+      if (++scanned > 40000) return { files, truncated: true };
+      if (['.git', 'node_modules'].includes(entry.name.toLowerCase())) continue;
+      const location = relative ? relative + '/' + entry.name : entry.name;
+      if (entry.isFile()) files.push(location);
+      else if (entry.isDirectory()) pending.push(location);
+    }
+  }
+  return { files, truncated: false };
+}
+
 function importRevision(stat) {
   return [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
 }
@@ -383,4 +410,4 @@ async function projectChanges(folder) {
   }
 }
 
-module.exports = { listFolder, previewFile, previewArchiveEntry, saveFile, createEntry, importFiles, moveEntry, removeEntry, projectChanges };
+module.exports = { listFolder, quickOpenFiles, previewFile, previewArchiveEntry, saveFile, createEntry, importFiles, moveEntry, removeEntry, projectChanges };
