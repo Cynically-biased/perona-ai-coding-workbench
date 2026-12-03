@@ -47,7 +47,7 @@ function portOpen(url) {
   });
 }
 
-function createProjectServices(root, environment, gitBash) {
+function createProjectServices(root, environment, gitBash, pythonCommand) {
   const jobs = new Map();
   const mutations = new Set();
   const file = id => path.join(root, id + '.json');
@@ -81,22 +81,19 @@ function createProjectServices(root, environment, gitBash) {
       env.PATH = [path.join(path.dirname(path.dirname(bash)), 'usr', 'bin'), env.PATH].join(path.delimiter);
       return { command: bash, args: ['--noprofile', '--norc', '-c', profile.target], env };
     }
-    const localPython = ['.venv', 'venv'].map(name => path.join(project.folder, name, 'Scripts', 'python.exe'))
-      .find(existsSync);
-    const command = profile.python ? path.resolve(project.folder, profile.python) : localPython || 'python.exe';
-    env.PYTHONUNBUFFERED = '1';
+    const { executable: command, env: pythonEnv } = await pythonCommand(project, profile.python);
     const url = new URL(profile.url);
     const host = url.hostname === 'localhost' ? '127.0.0.1' : url.hostname.replace(/^\[|\]$/g, '');
     const port = url.port || (url.protocol === 'https:' ? '443' : '80');
     if (profile.kind === 'fastapi') {
-      return { command, env, args: ['-m', 'uvicorn', profile.target, '--host', host, '--port', port] };
+      return { command, env: pythonEnv, args: ['-m', 'uvicorn', profile.target, '--host', host, '--port', port] };
     }
     const entry = path.resolve(project.folder, profile.target);
     const relative = path.relative(project.folder, entry);
     if (!relative || relative.startsWith('..' + path.sep) || relative === '..' || path.isAbsolute(relative)
         || !existsSync(entry)) throw new Error('Choose a Django manage.py file inside the project.');
     const args = [entry, 'runserver', (host.includes(':') ? '[' + host + ']' : host) + ':' + port, '--noreload'];
-    return { command, args, env };
+    return { command, args, env: pythonEnv };
   }
 
   function output(job, text) {

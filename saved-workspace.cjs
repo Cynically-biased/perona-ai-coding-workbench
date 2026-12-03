@@ -77,7 +77,7 @@ function openWorkspace(folder) {
     read: () => state,
     project(chatId, id, agent) {
       const found = findSession(state.chats.find(entry => entry.id === chatId), id);
-      if (found?.agent === agent) return { ...found.session, folder: found.project.folder };
+      if (found?.agent === agent) return { ...found.session, folder: found.project.folder, projectId: found.project.id };
     },
     add(chatId, agent, name, id, cwd) {
       if (!isId(chatId) || !isId(id) || !isAgent(agent)) throw new Error('Invalid chat.');

@@ -15,6 +15,7 @@ const { localHosts, suggestPreview } = require('./project-preview.cjs');
 const xampp = require('./xampp.cjs');
 const { createTerminalTools } = require('./terminal-tools.cjs');
 const { createProjectServices } = require('./project-services.cjs');
+const { createPythonTools } = require('./python-tools.cjs');
 const { registerInterface, fileMediaUrl } = require('./app-protocol.cjs');
 const { createHistory, resumeThread } = require('./history.cjs');
 const { openWorkspace } = require('./saved-workspace.cjs');
@@ -27,8 +28,9 @@ const chats = new Map();
 const chatControls = new Map();
 const projectShells = new Map();
 const terminalTools = createTerminalTools(path.join(app.getPath('userData'), 'terminal-tools'));
+const pythonTools = createPythonTools(path.join(app.getPath('userData'), 'python-projects'), terminalTools.commandEnvironment);
 const projectServices = createProjectServices(path.join(app.getPath('userData'), 'project-services'),
-  terminalTools.commandEnvironment, findGitBash);
+  terminalTools.commandEnvironment, findGitBash, pythonTools.command);
 const projects = new Map();
 const starting = new Map();
 const chatCleanup = new Map();
@@ -400,7 +402,7 @@ register('chat-resize', (id, cols, rows) => {
   if (size(cols, rows)) chats.get(id)?.resize(cols, rows);
 });
 register('close-chat', async id => {
-  await projectServices.stop(id);
+  await Promise.all([projectServices.stop(id), pythonTools.debug.stop(id)]);
   if (starting.has(id)) {
     projects.delete(id);
     await starting.get(id).catch(() => {});
@@ -481,6 +483,13 @@ register('project-shell-start', async (chatId, id, agent, cols, rows) => {
     throw new Error('The project folder is unavailable.');
   }
   const launch = await terminalTools.launch(findGitBash());
+  const { executable } = await pythonTools.command({ id: project.projectId, folder: project.folder });
+  if (path.isAbsolute(executable)) {
+    const bin = path.dirname(executable);
+    launch.env.PATH = bin + path.delimiter + launch.env.PATH;
+    const venv = path.dirname(bin);
+    if (existsSync(path.join(venv, 'pyvenv.cfg'))) launch.env.VIRTUAL_ENV = venv;
+  }
   if (projectShells.has(id)) return;
   if (workspace.project(chatId, id, agent)?.folder !== project.folder) throw new Error('The project changed.');
   const terminal = pty.spawn(launch.file, launch.args, {
@@ -709,6 +718,26 @@ function serviceProject(id) {
   return { id, folder: cwd };
 }
 register('project-service-read', id => projectServices.read(serviceProject(id)));
+register('python-interpreter', id => pythonTools.interpreter(serviceProject(id)));
+register('python-interpreter-select', async (id, automatic) => {
+  const project = serviceProject(id);
+  if (automatic === true) return pythonTools.setInterpreter(project, '');
+  const choice = await dialog.showOpenDialog(window, { title: 'Choose a Python interpreter',
+    defaultPath: project.folder, properties: ['openFile'], filters: [{ name: 'Python executable', extensions: ['exe'] }] });
+  if (!choice.canceled) return pythonTools.setInterpreter(serviceProject(id), choice.filePaths[0]);
+});
+register('python-analyze', (id, data) => pythonTools.analyze(serviceProject(id), data));
+register('python-tests', (id, action, selector) => trackFileWork(pythonTools.tests(serviceProject(id), action, selector)));
+register('python-debug-read', id => { serviceProject(id); return pythonTools.debug.read(id); });
+register('python-debug-control', (id, action) => { serviceProject(id); return pythonTools.debug.control(id, action); });
+register('python-debug-start', async (id, relative, lines) => {
+  if (!Array.isArray(lines) || lines.length > 200 || lines.some(line => !Number.isInteger(line) || line < 1)) {
+    throw new Error('Enter valid breakpoint line numbers.');
+  }
+  const project = serviceProject(id);
+  const file = await pythonTools.sourceFile(project, relative);
+  return trackFileWork(pythonTools.debug.start(project, await pythonTools.command(project), file, [...new Set(lines)]));
+});
 register('project-service-control', (id, action, profile) =>
   trackFileWork(projectServices.control(serviceProject(id), action, profile)));
 register('xampp-control', async (id, action) => xampp.control(id, action));
@@ -902,10 +931,10 @@ app.on('second-instance', () => {
 app.on('window-all-closed', () => app.quit());
 
 app.on('before-quit', event => {
-  if (!starting.size && !fileOperations.size && !nativePlaytest?.active && !projectServices.active) return;
+  if (!starting.size && !fileOperations.size && !nativePlaytest?.active && !projectServices.active && !pythonTools.debug.active) return;
   event.preventDefault();
   Promise.allSettled([...starting.values(), ...fileOperations, nativePlaytest?.stop()])
-    .then(() => projectServices.stopAll())
+    .then(async () => [...await projectServices.stopAll(), ...await pythonTools.debug.stopAll()])
     .then(results => {
       if (results.some(result => result.status === 'rejected')) return;
       app.quit();

@@ -568,6 +568,7 @@ const toolbarMenus = new Map([
     ['New project', () => openChat(appPreferences.agent)],
     ['Open project…', () => openChat(appPreferences.agent, undefined, true)],
     ['Clone repository…', () => openCloneDialog()],
+    ['Python…', openPythonDialog],
     ['Save', () => {
       const project = currentProject();
       if (project) return saveProjectFiles([project]);

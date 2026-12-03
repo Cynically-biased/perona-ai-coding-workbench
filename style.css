@@ -553,6 +553,15 @@ body:not(.game-dev-mode) [data-game-only] { display: none; }
 body:has(.perona-pet[data-dragging], #context-menu:popover-open) #local-preview { pointer-events: none; }
 .browser-message { color: var(--muted); margin: 0; padding: 8px 12px; }
 .tool-dialog { width: min(650px, 88vw); }
+#python-dialog { width: min(760px, 94vw); max-height: 90vh; overflow: auto; }
+#python-dialog section { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-block: 10px; }
+#python-dialog :is(h2,h3,h4) { margin: 0 0 7px; }
+#python-dialog :is(p,button) { overflow-wrap: anywhere; }
+.python-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 8px 0; }
+#python-dialog select { max-width: min(430px, 62vw); }
+#python-dialog pre { max-height: 215px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+#python-debug-frames { display: grid; gap: 4px; margin-bottom: 8px; }
+#python-debug-frames button { text-align: left; }
 #services-list { max-height: 42vh; overflow: auto; }
 .tool-status { color: var(--accent); font-size: 12px; white-space: nowrap; }
 .tool-button { flex: none; border-color: var(--line); }

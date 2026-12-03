@@ -1,4 +1,7 @@
 const servicesDialog = document.querySelector('#services-dialog');
+for (const cancel of document.querySelectorAll('dialog form[method="dialog"] button[type="button"][value="cancel"]')) {
+  cancel.addEventListener('click', () => cancel.closest('dialog').close(cancel.value));
+}
 const serviceTabs = [...servicesDialog.querySelectorAll('[role="tab"]')];
 const xamppPanel = document.getElementById('services-xampp-panel');
 const projectServerPanel = document.getElementById('services-project-panel');

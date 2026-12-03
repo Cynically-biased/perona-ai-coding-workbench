@@ -14,6 +14,7 @@
   <script defer src="editor.js"></script>
   <script defer src="pdf-preview.js"></script>
   <script defer src="file-navigation.js"></script>
+  <script defer src="python-ui.js"></script>
   <script defer src="tools.js"></script>
   <script defer src="git.js"></script>
   <script defer src="terminal-ui.js"></script>
@@ -245,10 +246,54 @@
       <label for="file-action-path">Path relative to project folder</label>
       <input id="file-action-path" required maxlength="1000" autofocus>
       <div class="dialog-actions">
-        <button value="cancel" formnovalidate>Cancel</button>
+        <button type="button" value="cancel">Cancel</button>
         <button value="apply">Apply</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="python-dialog" class="tool-dialog" aria-labelledby="python-title">
+    <header class="xampp-heading"><h2 id="python-title">Python</h2><button id="python-close" type="button">Close</button></header>
+    <p id="python-project" class="view-state"></p>
+    <section>
+      <h3>Project interpreter</h3>
+      <p id="python-interpreter" class="view-state" role="status"></p>
+      <div class="python-actions">
+        <button id="python-choose" type="button">Choose interpreter…</button>
+        <button id="python-auto" type="button">Auto-detect</button>
+      </div>
+    </section>
+    <section>
+      <h3>Tests</h3>
+      <div class="python-actions">
+        <button id="python-discover" type="button">Discover tests</button>
+        <label>Test <select id="python-test"><option value="">All tests</option></select></label>
+        <button id="python-run" type="button">Run tests</button>
+      </div>
+      <pre id="python-test-output" class="diff-content" hidden></pre>
+      <div id="python-test-locations"></div>
+    </section>
+    <section>
+      <h3>Debugger</h3>
+      <p id="python-debug-file" class="view-state"></p>
+      <label id="python-breakpoints-label">Breakpoint lines <input id="python-breakpoints" placeholder="e.g. 8, 24 · blank pauses at entry"></label>
+      <div class="python-actions">
+        <button id="python-debug-start" type="button">Debug current file</button>
+        <button type="button" data-python-debug="continue">Continue</button>
+        <button type="button" data-python-debug="next">Step over</button>
+        <button type="button" data-python-debug="stepIn">Step in</button>
+        <button type="button" data-python-debug="stepOut">Step out</button>
+        <button type="button" data-python-debug="stop">Stop</button>
+      </div>
+      <p id="python-debug-status" class="view-state" role="status"></p>
+      <div id="python-debug-inspect" hidden>
+        <h4>Call stack</h4>
+        <div id="python-debug-frames"></div>
+        <h4>Local variables</h4>
+        <pre id="python-debug-locals" class="diff-content"></pre>
+      </div>
+      <details><summary>Debugger output</summary><pre id="python-debug-output" class="diff-content"></pre></details>
+    </section>
+    <p id="python-message" class="view-state" role="status"></p>
   </dialog>
   <dialog id="quick-open-dialog" aria-labelledby="quick-open-title">
     <h2 id="quick-open-title">Quick Open</h2>
@@ -373,7 +418,7 @@
       <textarea id="engine-build-args" rows="2" maxlength="12000" spellcheck="false" required></textarea>
       <p id="engine-config-status" class="engine-help" role="status"></p>
       <div class="dialog-actions">
-        <button value="cancel" formnovalidate>Cancel</button>
+        <button type="button" value="cancel">Cancel</button>
         <button value="save">Save engine</button>
       </div>
     </form>
@@ -394,7 +439,7 @@
       <h2 id="confirm-title"></h2>
       <p id="confirm-message"></p>
       <div class="dialog-actions">
-        <button value="cancel" autofocus>Cancel</button>
+        <button type="button" value="cancel" autofocus>Cancel</button>
         <button value="save" id="confirm-action"></button>
       </div>
     </form>
@@ -410,7 +455,7 @@
         <pre id="merge-diff"></pre>
       </details>
       <div class="dialog-actions">
-        <button value="cancel" autofocus>Close</button>
+        <button type="button" value="cancel" autofocus>Close</button>
         <button id="merge-apply" value="merge" disabled>Merge fetched changes</button>
       </div>
     </form>
@@ -594,7 +639,7 @@
       <label for="app-version-choice">Perona version</label>
       <select id="app-version-choice" required></select>
       <div class="dialog-actions">
-        <button value="cancel" formnovalidate>Cancel</button>
+        <button type="button" value="cancel">Cancel</button>
         <button value="download">Download</button>
       </div>
     </form>
@@ -605,7 +650,7 @@
       <label for="chat-name">Chat name</label>
       <input id="chat-name" required maxlength="80" autofocus>
       <div class="dialog-actions">
-        <button value="cancel" formnovalidate>Cancel</button>
+        <button type="button" value="cancel">Cancel</button>
         <button value="save">Save</button>
       </div>
     </form>

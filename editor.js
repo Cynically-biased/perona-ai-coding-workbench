@@ -22,6 +22,7 @@ function monacoReady() {
           (registry, keyboard) => {
             try {
               initializeEditorShortcuts(registry.KeybindingsRegistry, keyboard.StandardKeyboardEvent);
+              registerPythonProviders();
               resolve();
             } catch (error) { reject(error); }
           }, reject);
@@ -391,18 +392,22 @@ async function cacheFilePreview(session, relative, result) {
         model: null, theme: 'perona', automaticLayout: true,
         scrollBeyondLastLine: false, lineNumbers: 'on', ...editorDisplayOptions()
       });
-      view.editor.onDidChangeModelContent(() => {
-        updateEditor(view);
-        if (!view.fileBusy && dirty(view.file)) reportPetActivity('edit', view.fileEditor);
-      });
       view.editor.onDidChangeCursorPosition(() => updateEditor(view));
     }
     const uri = monaco.Uri.from({ scheme: 'perona-file', authority: session.id, path: '/' + relative });
     file.model = cached?.model ?? monaco.editor.createModel(text, undefined, uri);
+    if (!cached?.model) file.model.onDidChangeContent(() => {
+      if (view.editorDisposed) return;
+      const current = view.files.get(relative);
+      updateEditor(view);
+      queuePythonDiagnostics(session, current);
+      if (!view.fileBusy && current === view.file && dirty(current)) reportPetActivity('edit', view.fileEditor);
+    });
     if (file.model.getValue() !== text) file.model.setValue(text);
     file.model.updateOptions({ tabSize: appPreferences.tabWidth, indentSize: 'tabSize' });
   }
   view.files.set(relative, file);
+  queuePythonDiagnostics(session, file);
   if (cached?.model && !file.model) {
     if (cached === view.file) view.editor.setModel(null);
     cached.model.dispose();

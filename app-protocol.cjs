@@ -59,7 +59,7 @@ async function serveMedia(request, token) {
 const assets = new Set([
   'index.html', 'startup.html', 'style.css', 'renderer.js', 'workspace.js', 'dock.js', 'dock-model.js', 'editor.js', 'tools.js', 'git.js', 'settings.js',
   'perona.png', 'codex-logo.png', 'claude-logo.png', 'monaco-worker.js', 'perona-pet.js', 'terminal-ui.js',
-  'terminal-tools-ui.js', 'pdf-preview.js', 'file-navigation.js'
+  'terminal-tools-ui.js', 'pdf-preview.js', 'file-navigation.js', 'python-ui.js'
 ]);
 
 protocol.registerSchemesAsPrivileged([{
