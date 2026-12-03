@@ -13,6 +13,8 @@ const { createGameEngines } = require('./game-engine.cjs');
 const { createAppUpdates } = require('./app-updates.cjs');
 const { localHosts, suggestPreview } = require('./project-preview.cjs');
 const xampp = require('./xampp.cjs');
+const { createTerminalTools } = require('./terminal-tools.cjs');
+const { createProjectServices } = require('./project-services.cjs');
 const { registerInterface, fileMediaUrl } = require('./app-protocol.cjs');
 const { createHistory, resumeThread } = require('./history.cjs');
 const { openWorkspace } = require('./saved-workspace.cjs');
@@ -24,6 +26,9 @@ const run = promisify(execFile);
 const chats = new Map();
 const chatControls = new Map();
 const projectShells = new Map();
+const terminalTools = createTerminalTools(path.join(app.getPath('userData'), 'terminal-tools'));
+const projectServices = createProjectServices(path.join(app.getPath('userData'), 'project-services'),
+  terminalTools.commandEnvironment, findGitBash);
 const projects = new Map();
 const starting = new Map();
 const chatCleanup = new Map();
@@ -161,7 +166,7 @@ register('app-update-check', download => appUpdates.check(download !== false));
 register('app-update-versions', () => appUpdates.earlierVersions());
 register('app-update-downgrade', version => appUpdates.downgrade(version));
 register('app-update-install', () => {
-  if (starting.size || fileOperations.size || fishInstallation || agentUpdates.size) {
+  if (starting.size || fileOperations.size || terminalTools.busy || agentUpdates.size) {
     throw new Error('Wait for the current operation to finish, then restart to update.');
   }
   appUpdates.install();
@@ -395,6 +400,7 @@ register('chat-resize', (id, cols, rows) => {
   if (size(cols, rows)) chats.get(id)?.resize(cols, rows);
 });
 register('close-chat', async id => {
+  await projectServices.stop(id);
   if (starting.has(id)) {
     projects.delete(id);
     await starting.get(id).catch(() => {});
@@ -442,109 +448,43 @@ function gitBashRoots() {
   return roots.filter(Boolean);
 }
 
-function findProjectFish() {
-  for (const root of gitBashRoots()) {
-    const bash = path.join(root, 'bin', 'bash.exe');
-    if (existsSync(bash) && existsSync(path.join(root, 'usr', 'bin', 'fish.exe'))) {
-      return { bash, msystem: 'MINGW64' };
-    }
-  }
-  const msys = findMsys2();
-  if (msys && existsSync(path.join(path.dirname(msys), 'fish.exe'))) {
-    return { bash: msys, msystem: 'MSYS' };
-  }
+function findGitBash() {
+  return gitBashRoots().map(root => path.join(root, 'bin', 'bash.exe')).find(existsSync);
 }
 
-function findGitBashInstaller() {
-  for (const root of gitBashRoots()) {
-    const bash = path.join(root, 'bin', 'bash.exe');
-    if (existsSync(bash) && existsSync(path.join(root, 'usr', 'bin', 'pacman.exe'))) return bash;
-  }
-}
-
-function findMsys2() {
-  const drive = process.env.SystemDrive || 'C:';
-  const roots = [path.join(drive + '\\', 'msys64'), path.join(drive + '\\', 'tools', 'msys64')];
-  for (const root of roots) {
-    const bin = path.join(root, 'usr', 'bin');
-    const bash = path.join(bin, 'bash.exe');
-    if (existsSync(bash) && existsSync(path.join(bin, 'pacman.exe'))) return bash;
-  }
-}
-
-let fishInstallation;
-register('project-shell-install-fish', () => {
-  if (fishInstallation) return fishInstallation;
-  fishInstallation = (async () => {
-    const cwd = app.getPath('userData');
-    const options = { cwd, windowsHide: true, timeout: 10 * 60 * 1000 };
-    let bash = findGitBashInstaller();
-    const fresh = !bash;
-    if (!bash) {
-      try {
-        await run('winget.exe', ['install', '--id', 'Git.SDK', '--exact', '--source', 'winget', '--architecture', 'x64',
-          '--location', gitSdkFolder(),
-          '--silent', '--disable-interactivity', '--accept-package-agreements', '--accept-source-agreements'], options);
-      } catch (error) {
-        throw new Error(error.code === 'ENOENT'
-          ? 'Windows Package Manager is required. Install App Installer from Microsoft Store and try again.'
-          : 'Git for Windows SDK installation failed. Check Windows Package Manager and try again.');
-      }
-      bash = findGitBashInstaller();
-    }
-    if (!bash) throw new Error('Perona could not find Git Bash with its package manager.');
-    try {
-      const gitBashOptions = {
-        ...options, env: { ...process.env, MSYSTEM: 'MINGW64', CHERE_INVOKING: '1' }
-      };
-      const pacman = args => run(bash, ['--login', '-c', 'exec /usr/bin/pacman "$@"', 'perona', ...args], gitBashOptions);
-      if (fresh) {
-        // A runtime upgrade can end the first shell. Finish in a fresh one.
-        await pacman(['-Syu', '--noconfirm']);
-        await pacman(['-Syu', '--noconfirm']);
-      }
-      await pacman(['-S', '--needed', '--noconfirm', 'fish', 'fisher', 'mingw-w64-ucrt-x86_64-zoxide']);
-      await run(bash, ['--login', '-c', [
-        'set -e',
-        'config=$(/usr/bin/fish --no-config -c \'printf "%s" $__fish_config_dir\')',
-        'test -n "$config"',
-        'mkdir -p -- "$config/conf.d"',
-        'file="$config/conf.d/perona-zoxide.fish"',
-        'if [ ! -e "$file" ]; then',
-        '  (set -o noclobber; cat > "$file" <<\'FISH\'',
-        'if test -x /ucrt64/bin/zoxide.exe',
-        '    if not type -q zoxide',
-        '        fish_add_path --append --path /ucrt64/bin',
-        '    end',
-        '    zoxide init fish | source',
-        'end',
-        'FISH',
-        '  )',
-        'fi'
-      ].join('\n')], gitBashOptions);
-    } catch {
-      throw new Error('Could not set up Fish, Fisher, and zoxide in Git Bash. Check your connection and Git SDK permissions, then try again.');
-    }
-    if (findProjectFish()?.msystem !== 'MINGW64') throw new Error('The installer finished, but Perona could not find Fish in Git Bash.');
-  })().finally(() => { fishInstallation = undefined; });
-  return fishInstallation;
+register('terminal-tools-list', () => terminalTools.list());
+register('terminal-tools-releases', (repo, kind) => terminalTools.releases(repo, kind));
+register('terminal-tools-search', query => terminalTools.search(query));
+register('terminal-tools-install', data => terminalTools.install(data));
+register('terminal-tools-uninstall', id => {
+  if (projectShells.size) throw new Error('Exit open project terminals before uninstalling a package.');
+  return terminalTools.uninstall(id);
 });
-
-register('project-shell-start', (chatId, id, agent, cols, rows) => {
+register('terminal-tools-shell', id => terminalTools.setShell(id));
+register('terminal-tools-plugin', repo => terminalTools.installPlugin(repo));
+register('terminal-tools-reset', () => {
+  if (projectShells.size) throw new Error('Exit open project terminals before clearing their settings.');
+  return terminalTools.resetConfiguration();
+});
+register('terminal-tools-import', async kind => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+    properties: ['openFile'], filters: [{ name: 'Portable executable', extensions: ['exe'] }]
+  });
+  if (!canceled) await terminalTools.importTool(filePaths[0], kind);
+});
+register('project-shell-stop', id => closeProjectShell(id));
+register('project-shell-start', async (chatId, id, agent, cols, rows) => {
   const project = workspace.project(chatId, id, agent);
   if (!project || !size(cols, rows)) throw new Error('Unknown project terminal.');
   if (projectShells.has(id)) return;
   if (!statSync(project.folder, { throwIfNoEntry: false })?.isDirectory()) {
     throw new Error('The project folder is unavailable.');
   }
-  const shell = findProjectFish();
-  if (!shell) return { missingFish: true };
-  const { bash, msystem } = shell;
-  const terminal = pty.spawn(bash, ['--login', '-c', 'cd -- "$1" && exec /usr/bin/fish --login --interactive',
-    'perona', project.folder.replaceAll('\\', '/')], {
-    name: 'xterm-256color', cols, rows, cwd: project.folder,
-    env: { ...process.env, MSYSTEM: msystem, CHERE_INVOKING: '1', SHELL: '/usr/bin/fish',
-      ...(msystem === 'MSYS' ? { MSYS2_PATH_TYPE: 'inherit' } : {}) }
+  const launch = await terminalTools.launch(findGitBash());
+  if (projectShells.has(id)) return;
+  if (workspace.project(chatId, id, agent)?.folder !== project.folder) throw new Error('The project changed.');
+  const terminal = pty.spawn(launch.file, launch.args, {
+    name: 'xterm-256color', cols, rows, cwd: project.folder, env: launch.env
   });
   projectShells.set(id, terminal);
   terminal.onData(data => send('project-shell-data', id, data));
@@ -553,7 +493,7 @@ register('project-shell-start', (chatId, id, agent, cols, rows) => {
     projectShells.delete(id);
     send('project-shell-exit', id, exitCode);
   });
-  return { backend: msystem === 'MSYS' ? 'MSYS2' : 'Git Bash' };
+  return { backend: launch.backend };
 });
 
 register('project-shell-input', (id, data) => {
@@ -763,6 +703,13 @@ register('preview-refresh-bindings', bindings => {
 });
 register('preview-back', id => preview?.back(id));
 register('xampp-status', async () => ({ root: xampp.root, services: await xampp.inspect() }));
+function serviceProject(id) {
+  const { cwd } = projectFor(id);
+  return { id, folder: cwd };
+}
+register('project-service-read', id => projectServices.read(serviceProject(id)));
+register('project-service-control', (id, action, profile) =>
+  trackFileWork(projectServices.control(serviceProject(id), action, profile)));
 register('xampp-control', async (id, action) => xampp.control(id, action));
 register('xampp-log', id => xampp.readLog(id));
 register('xampp-admin', id => xampp.openAdmin(id, shell));
@@ -954,9 +901,14 @@ app.on('second-instance', () => {
 app.on('window-all-closed', () => app.quit());
 
 app.on('before-quit', event => {
-  if (!starting.size && !fileOperations.size && !nativePlaytest?.active) return;
+  if (!starting.size && !fileOperations.size && !nativePlaytest?.active && !projectServices.active) return;
   event.preventDefault();
-  Promise.allSettled([...starting.values(), ...fileOperations, nativePlaytest?.stop()]).then(() => app.quit());
+  Promise.allSettled([...starting.values(), ...fileOperations, nativePlaytest?.stop()])
+    .then(() => projectServices.stopAll())
+    .then(results => {
+      if (results.some(result => result.status === 'rejected')) return;
+      app.quit();
+    });
 });
 app.on('will-quit', () => {
   gameEngines.stopAll();

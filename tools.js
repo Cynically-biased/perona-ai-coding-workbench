@@ -637,11 +637,124 @@ async function renderServices() {
 
 document.querySelector('#open-services').addEventListener('click', () => {
   servicesDialog.showModal();
+  openProjectService();
   syncPreview();
   renderServices();
 });
 for (const dialog of document.querySelectorAll('dialog')) dialog.addEventListener('close', syncPreview);
 
 setInterval(() => {
-  if (servicesDialog.open) renderServices();
+  if (servicesDialog.open) {
+    renderServices();
+    renderProjectService();
+  }
 }, 1800);
+
+const projectServicePanel = document.getElementById('project-service');
+const serviceField = name => document.getElementById('project-service-' + name);
+const serviceButtons = Object.fromEntries([...projectServicePanel.querySelectorAll('[data-project-service]')]
+  .map(button => [button.dataset.projectService, button]));
+let serviceSession;
+let serviceSnapshot;
+let serviceActionBusy = false;
+let serviceReading = false;
+let serviceError = '';
+let autoOpenService = false;
+
+function syncServiceFields() {
+  const kind = serviceField('kind').value;
+  serviceField('target-label').textContent = { django: 'Django entry file', fastapi: 'FastAPI entry point',
+    custom: 'Start command' }[kind];
+  serviceField('python-row').hidden = kind === 'custom';
+}
+
+serviceField('kind').addEventListener('change', () => {
+  const kind = serviceField('kind').value;
+  serviceField('target').value = { django: 'manage.py', fastapi: 'main:app', custom: '' }[kind];
+  syncServiceFields();
+});
+
+async function openServicePreview(session, url) {
+  if (!await mayLeaveDetail() || session !== serviceSession || sessions.get(session.id) !== session) return;
+  servicesDialog.close();
+  const view = session.view;
+  stopDesktopPlaytest(session);
+  stopBrowserGame(session);
+  view.browserStopped = false;
+  view.previewUrl = view.previewPanel.querySelector('.browser-url').value = url;
+  browserMessage(session, '');
+  showView(session, 'preview');
+  syncPreview();
+}
+
+async function renderProjectService() {
+  const session = serviceSession;
+  if (!servicesDialog.open || !session || serviceReading) return;
+  serviceReading = true;
+  try {
+    const snapshot = await window.desk.readProjectService(session.id);
+    if (!servicesDialog.open || session !== serviceSession) return;
+    if (!serviceSnapshot) {
+      for (const [field, value] of Object.entries(snapshot.profile)) serviceField(field).value = value;
+      syncServiceFields();
+    }
+    serviceSnapshot = snapshot;
+    const running = snapshot.state !== 'stopped';
+    serviceButtons.start.disabled = serviceActionBusy || running;
+    serviceButtons.stop.disabled = serviceActionBusy || !running;
+    serviceButtons.restart.disabled = serviceActionBusy || !running;
+    serviceButtons.save.disabled = serviceActionBusy;
+    serviceButtons.preview.disabled = serviceActionBusy || snapshot.state !== 'ready';
+    serviceField('status').textContent = serviceError || snapshot.message || {
+      starting: 'Waiting for the preview server…', ready: 'Ready · ' + snapshot.url,
+      running: 'Running', stopped: 'Stopped'
+    }[snapshot.state];
+    const log = serviceField('log');
+    if (log.textContent !== snapshot.log) {
+      const wasAtBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+      log.textContent = snapshot.log;
+      if (wasAtBottom) log.scrollTop = log.scrollHeight;
+    }
+    if (snapshot.state === 'ready' && autoOpenService && !serviceActionBusy && !hasUnsavedServiceConfig()) {
+      autoOpenService = false;
+      await openServicePreview(session, snapshot.url);
+    }
+  } catch (error) {
+    if (session === serviceSession && servicesDialog.open) serviceField('status').textContent = readableError(error);
+  } finally { serviceReading = false; }
+}
+
+for (const [action, button] of Object.entries(serviceButtons)) {
+  button.addEventListener('click', async () => {
+    if (!serviceSession || serviceActionBusy) return;
+    if (action === 'preview') return openServicePreview(serviceSession, serviceSnapshot.url);
+    serviceActionBusy = true;
+    serviceError = '';
+    autoOpenService = false;
+    for (const control of Object.values(serviceButtons)) control.disabled = true;
+    const profile = Object.fromEntries(['kind', 'target', 'url', 'python'].map(field => [field, serviceField(field).value]));
+    try {
+      await window.desk.controlProjectService(serviceSession.id, action, profile);
+      autoOpenService = action === 'start' || action === 'restart';
+    } catch (error) {
+      serviceError = readableError(error);
+    } finally {
+      serviceActionBusy = false;
+      renderProjectService();
+    }
+  });
+}
+
+function openProjectService() {
+  serviceSession = currentProject();
+  serviceSnapshot = undefined;
+  serviceError = '';
+  autoOpenService = false;
+  projectServicePanel.hidden = !serviceSession;
+  if (!serviceSession) return;
+  serviceField('folder').textContent = serviceSession.folder;
+  serviceField('log').textContent = '';
+  serviceField('status').textContent = 'Loading project service…';
+  for (const control of Object.values(serviceButtons)) control.disabled = true;
+  renderProjectService();
+}

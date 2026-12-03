@@ -231,28 +231,21 @@ function configureProjectShell(session) {
   terminal.onResize(({ cols, rows }) => {
     if (shell.state === 'running') window.desk.projectShellResize(session.id, cols, rows).catch(setError);
   });
-  start.addEventListener('click', () => {
-    if (shell.state === 'missing') installProjectFish(session);
-    else startProjectShell(session, true);
+  start.addEventListener('click', async () => {
+    try {
+      if (shell.state === 'running') {
+        start.disabled = true;
+        if (!await confirmAction('Restart project terminal?', 'Running commands in this terminal will stop.', 'Restart')) return;
+        await window.desk.stopProjectShell(session.id);
+        shell.state = 'ended';
+      }
+      await startProjectShell(session, true);
+    } catch (error) {
+      status.textContent = readableError(error);
+    } finally {
+      start.disabled = false;
+    }
   });
-}
-
-async function installProjectFish(session) {
-  const { shell } = session;
-  shell.state = 'installing';
-  shell.start.disabled = true;
-  shell.status.textContent = 'Installing Fish, Fisher, and zoxide for Git Bash…';
-  try {
-    await window.desk.installFish();
-    if (sessions.get(session.id) !== session) return;
-    shell.state = 'new';
-    await startProjectShell(session, true);
-  } catch (error) {
-    shell.state = 'missing';
-    shell.status.textContent = readableError(error);
-  } finally {
-    shell.start.disabled = false;
-  }
 }
 
 function showProjectShell(session, focus = false) {
@@ -277,16 +270,10 @@ async function startProjectShell(session, focus = false) {
   try {
     const result = await window.desk.startProjectShell(session.chat.id, session.id, session.agent, cols, rows);
     if (shell.state !== 'starting' || sessions.get(session.id) !== session) return;
-    if (result?.missingFish) {
-      shell.state = 'missing';
-      shell.status.textContent = 'Fish is missing. Install it for Git Bash.';
-      shell.start.textContent = 'Install fish';
-      shell.start.hidden = false;
-      return;
-    }
     shell.state = 'running';
     shell.backend.textContent = result?.backend ?? '';
-    shell.start.textContent = 'Start shell';
+    shell.start.textContent = 'Restart terminal';
+    shell.start.hidden = false;
     shell.status.textContent = '';
     if (cols !== shell.terminal.cols || rows !== shell.terminal.rows) {
       await window.desk.projectShellResize(session.id, shell.terminal.cols, shell.terminal.rows);

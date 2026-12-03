@@ -18,6 +18,7 @@
   <script defer src="dock.js"></script>
   <script defer src="workspace.js"></script>
   <script defer src="settings.js"></script>
+  <script defer src="terminal-tools-ui.js"></script>
   <script defer src="renderer.js"></script>
   <script defer src="perona-pet.js"></script>
 </head>
@@ -245,9 +246,37 @@
   </dialog>
   <dialog id="services-dialog" class="tool-dialog" aria-labelledby="services-title">
     <header class="xampp-heading">
-      <div><h2 id="services-title">XAMPP Control Panel</h2><p id="xampp-root" class="view-state"></p></div>
+      <div><h2 id="services-title">Services</h2></div>
       <button id="xampp-close" type="button">Close</button>
     </header>
+    <section id="project-service" hidden aria-labelledby="project-service-title">
+      <h3 id="project-service-title">Project web server</h3>
+      <p class="view-state" id="project-service-folder"></p>
+      <div class="project-service-fields">
+        <label>Server type <select id="project-service-kind">
+          <option value="django">Django</option>
+          <option value="fastapi">FastAPI</option>
+          <option value="custom">Custom command</option>
+        </select></label>
+        <label><span id="project-service-target-label">Start command</span><input id="project-service-target" spellcheck="false"></label>
+        <label id="project-service-python-row">Python executable <input id="project-service-python" placeholder="Auto-detect .venv or Python on PATH" spellcheck="false"></label>
+        <label>Preview URL <input id="project-service-url" spellcheck="false"></label>
+      </div>
+      <div class="xampp-utilities">
+        <button type="button" data-project-service="save">Save</button>
+        <button type="button" data-project-service="start">Start</button>
+        <button type="button" data-project-service="stop">Stop</button>
+        <button type="button" data-project-service="restart">Restart</button>
+        <button type="button" data-project-service="preview">Open Preview</button>
+      </div>
+      <p class="view-state" id="project-service-status" role="status"></p>
+      <details>
+        <summary>Server logs</summary>
+        <pre class="diff-content" id="project-service-log"></pre>
+      </details>
+    </section>
+    <h3 class="xampp-section-heading">XAMPP Control Panel</h3>
+    <p id="xampp-root" class="view-state"></p>
     <nav class="xampp-utilities" aria-label="XAMPP utilities">
       <button id="xampp-panel-config" type="button">Config</button>
       <button id="xampp-netstat" type="button">Netstat</button>
@@ -340,7 +369,7 @@
     <form method="dialog">
       <h2 id="merge-title">Compare merge</h2>
       <p id="merge-status" role="status"></p>
-      <ul id="merge-conflicts" aria-label="Predicted conflicts" hidden></ul>
+      <div id="merge-files" aria-label="File versions" hidden></div>
       <pre id="merge-summary" hidden></pre>
       <details id="merge-diff-section" hidden>
         <summary>Show differences between branches</summary>
@@ -377,6 +406,7 @@
           <button type="button" data-settings-category="appearance">Appearance</button>
           <button type="button" data-settings-category="editor">Editor</button>
           <button type="button" data-settings-category="terminal">Terminal</button>
+          <button type="button" data-settings-category="terminal-tools">Terminal Tools</button>
           <button type="button" data-settings-category="projects">Projects</button>
           <button type="button" data-settings-category="keybindings">Shortcuts</button>
           <button type="button" data-settings-category="games" data-game-only>Games</button>
@@ -409,6 +439,44 @@
           <section data-settings-panel="terminal" aria-labelledby="settings-terminal-heading" hidden>
             <h3 id="settings-terminal-heading">Terminal</h3>
             <label class="settings-row">Font size <input id="settings-terminal-font" type="number" min="10" max="24" step="1" required></label>
+          </section>
+          <section data-settings-panel="terminal-tools" aria-labelledby="terminal-tools-heading" hidden>
+            <h3 id="terminal-tools-heading">Terminal Tools</h3>
+            <p class="settings-help">Installs are shared across project terminals. Restart an open terminal to apply changes.</p>
+            <fieldset id="terminal-tool-controls">
+              <label class="settings-row">Default shell <select id="terminal-tool-shell"></select></label>
+              <h4>Installed</h4>
+              <div id="terminal-tool-installed"></div>
+              <h4>Find a portable package</h4>
+              <label class="settings-row">Package name <input id="terminal-tool-query" type="search"></label>
+              <div id="terminal-tool-catalog"></div>
+              <button type="button" id="terminal-tool-search">Search GitHub</button>
+              <div id="terminal-tool-results"></div>
+              <details id="terminal-tool-custom">
+                <summary>Add a custom package</summary>
+                <label class="settings-row">Package type <select id="terminal-tool-kind">
+                  <option value="tool">Tool</option><option value="shell">Shell</option>
+                </select></label>
+                <label class="settings-row">GitHub repository <input id="terminal-tool-repo" placeholder="owner/repository"></label>
+                <label class="settings-row">Executable name <input id="terminal-tool-program" placeholder="example.exe"></label>
+                <div class="terminal-tool-actions">
+                  <button type="button" id="terminal-tool-find">Find releases</button>
+                  <button type="button" id="terminal-tool-import">Import portable .exe</button>
+                </div>
+              </details>
+              <div id="terminal-tool-releases" hidden></div>
+              <div id="terminal-tool-fish" hidden>
+                <h4>Fish plugins</h4>
+                <label class="settings-row">Plugin repository <input id="terminal-tool-plugin-repo" placeholder="owner/repository"></label>
+                <button type="button" id="terminal-tool-plugin-add">Install plugin</button>
+              </div>
+              <details>
+                <summary>Reset terminal settings</summary>
+                <p class="settings-help">Clear Perona’s terminal settings and history. Installed packages and plugins stay available.</p>
+                <button type="button" id="terminal-tool-reset">Clear terminal settings</button>
+              </details>
+            </fieldset>
+            <p class="settings-help" id="terminal-tool-status" role="status"></p>
           </section>
           <section data-settings-panel="projects" aria-labelledby="settings-projects-heading" hidden>
             <h3 id="settings-projects-heading">Projects</h3>

@@ -215,8 +215,8 @@ async function gitAction(folder, action, data) {
         if (!remote || !ref) throw new Error('The upstream branch is unavailable.');
         await git(['fetch', '--no-recurse-submodules', '--', remote, ref], true);
         const incoming = (await runGit(folder, ['rev-parse', '--verify', 'FETCH_HEAD^{commit}'])).trim();
-        const [conflicts, summary, counts, diff] = await Promise.all([
-          mergeConflicts(folder, status.head, incoming),
+        const [files, summary, counts, diff] = await Promise.all([
+          mergeFiles(folder, status.head, incoming),
           runGit(folder, ['diff', '--no-ext-diff', '--no-textconv', '--stat=80,48,50', status.head, incoming, '--']),
           runGit(folder, ['rev-list', '--left-right', '--count', status.head + '...' + incoming]),
           runGit(folder, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', status.head, incoming, '--'])
@@ -226,7 +226,7 @@ async function gitAction(folder, action, data) {
             })
         ]);
         const [localOnly, incomingOnly] = counts.trim().split(/\s+/).map(Number);
-        return { head: status.head, branch: status.branch, incoming, conflicts, summary, diff, localOnly, incomingOnly };
+        return { head: status.head, branch: status.branch, incoming, files, summary, diff, localOnly, incomingOnly };
       }
       case 'pull': {
         if (!status.head || status.head !== data?.head || status.branch !== data?.branch ||
@@ -236,10 +236,32 @@ async function gitAction(folder, action, data) {
         if (status.files.length) throw new Error('Commit or stash your local changes before pulling.');
         const fetched = (await runGit(folder, ['rev-parse', '--verify', 'FETCH_HEAD^{commit}'])).trim();
         if (fetched !== data.incoming) throw new Error('The fetched commit changed. Compare the merge again.');
-        if ((await mergeConflicts(folder, status.head, fetched)).length) {
-          throw new Error('Git predicts merge conflicts. No files were merged.');
+        const files = await mergeFiles(folder, status.head, fetched);
+        const available = new Map(files.map(file => [file.path, file]));
+        if (!Array.isArray(data.choices) || data.choices.length > files.length) {
+          throw new Error('Compare the merge again and review your file choices.');
         }
-        return await git(['merge', '-s', 'ort', '--ff', '--no-edit', '--no-autostash', '--allow-unrelated-histories', fetched]);
+        const choices = new Map();
+        for (const choice of data.choices) {
+          if (!available.has(choice?.path) || choices.has(choice.path) || !['local', 'remote'].includes(choice.side)) {
+            throw new Error('The merge file choices are invalid. Compare the merge again.');
+          }
+          choices.set(choice.path, { side: choice.side, exists: available.get(choice.path)[choice.side] });
+        }
+        for (const { path } of files) {
+          const parts = path.split('/');
+          for (let index = 1; index < parts.length; index++) {
+            const parent = parts.slice(0, index).join('/');
+            if (available.has(parent) && (choices.has(path) || choices.has(parent))) {
+              throw new Error('Git found a file and a folder at the same path (' + parent
+                + '). Resolve this layout conflict in the Git terminal.');
+            }
+          }
+        }
+        if (files.some(file => file.conflict && !choices.has(file.path))) {
+          throw new Error('Choose a version for every conflicted file before merging.');
+        }
+        return await applyMerge(folder, git, status.head, fetched, choices);
       }
         break;
       case 'push':
@@ -266,7 +288,83 @@ async function mergeConflicts(folder, head, incoming) {
   } catch (error) {
     if (error.code !== 1) throw error;
     const paths = error.stdout.split('\0').slice(1).filter(Boolean);
-    return paths.length ? paths : ['Git found a conflict.'];
+    if (!paths.length) throw new Error('Git found a conflict that cannot be resolved by choosing file versions.');
+    return paths;
+  }
+}
+
+async function mergeFiles(folder, head, incoming) {
+  const [conflicts, changes] = await Promise.all([
+    mergeConflicts(folder, head, incoming),
+    runGit(folder, ['diff', '--name-status', '--no-renames', '-z', head, incoming, '--'])
+  ]);
+  const files = new Map();
+  const fields = changes.split('\0');
+  for (let index = 0; index + 1 < fields.length - 1; index += 2) {
+    const [code, path] = fields.slice(index, index + 2);
+    files.set(path, { path, local: code !== 'A', remote: code !== 'D', conflict: false });
+  }
+  for (const path of conflicts) {
+    const file = files.get(path);
+    if (file) file.conflict = true;
+    else files.set(path, { path, conflict: true });
+  }
+  return [...files.values()];
+}
+
+async function applyMerge(folder, git, head, incoming, choices) {
+  const mergeHead = () => optionalGit(folder, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD'],
+    error => error.code === 1);
+  if (await mergeHead()) throw new Error('Finish or abort the existing merge before starting another.');
+  const args = ['merge', '-s', 'ort', '--no-edit', '--no-autostash', '--no-overwrite-ignore',
+    '--allow-unrelated-histories'];
+  if (choices.size) {
+    const ignored = new Set((await runGit(folder, ['ls-files', '--others', '--ignored', '--exclude-standard',
+      '--directory', '-z'])).split('\0').filter(Boolean).map(path => path.replace(/\/$/, '').toLowerCase()));
+    for (const path of choices.keys()) {
+      const key = path.toLowerCase();
+      const parts = key.split('/');
+      if (parts.some((_, index) => ignored.has(parts.slice(0, index + 1).join('/')))
+          || [...ignored].some(item => item.startsWith(key + '/'))) {
+        throw new Error('Move the ignored files at or under ' + path + ' before applying this file choice.');
+      }
+    }
+  }
+  try {
+    if (!choices.size) return await git([...args, '--ff', incoming]);
+    try {
+      await git([...args, '--no-ff', '--no-commit', incoming]);
+    } catch (error) {
+      if (error.code !== 1 || await mergeHead() !== incoming
+          || !(await runGit(folder, ['ls-files', '--unmerged', '-z']))) throw error;
+    }
+    if (await mergeHead() !== incoming) throw new Error('The incoming commit is already merged. Compare again.');
+    const applyPaths = async (command, paths) => {
+      if (!paths.length) return;
+      await runGit(folder, [...command,
+        '--pathspec-from-file=-', '--pathspec-file-nul'], { readOnly: false, input: paths.join('\0') + '\0' });
+    };
+    const indexed = new Set((await runGit(folder, ['ls-files', '-z'])).split('\0'));
+    await applyPaths(['rm', '-f'], [...choices].filter(([path, choice]) =>
+      !choice.exists && indexed.has(path)).map(([path]) => path));
+    for (const [side, source] of [['local', head], ['remote', incoming]]) {
+      await applyPaths(['restore', '--source=' + source, '--staged', '--worktree'], [...choices].filter(([, choice]) =>
+        choice.side === side && choice.exists).map(([path]) => path));
+    }
+    if (await runGit(folder, ['ls-files', '--unmerged', '-z'])) {
+      throw new Error('Git still has unresolved paths after applying the selected versions.');
+    }
+    return await git(['commit', '--no-edit']);
+  } catch (error) {
+    if (await mergeHead() === incoming) {
+      try {
+        await git(['merge', '--abort']);
+      } catch (abortError) {
+        throw new Error(gitError(error).message + '\nGit could not abort the merge. Check the repository before continuing. '
+          + gitError(abortError).message);
+      }
+    }
+    throw error;
   }
 }
 

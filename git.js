@@ -112,16 +112,18 @@ async function compareGitMerge(session) {
   const git = session.view.git;
   if (git.busy || !git.pullSource || document.querySelector('dialog[open]')) return;
   const status = mergeDialog.querySelector('#merge-status');
-  const conflicts = mergeDialog.querySelector('#merge-conflicts');
+  const files = mergeDialog.querySelector('#merge-files');
   const summary = mergeDialog.querySelector('#merge-summary');
   const diffSection = mergeDialog.querySelector('#merge-diff-section');
   const diff = mergeDialog.querySelector('#merge-diff');
   const apply = mergeDialog.querySelector('#merge-apply');
   const source = git.pullSource;
+  const selections = new Map();
   let plan;
   let closed = false;
   status.textContent = 'Fetching and comparing ' + source + '…';
-  conflicts.hidden = summary.hidden = diffSection.hidden = true;
+  files.replaceChildren();
+  files.hidden = summary.hidden = diffSection.hidden = true;
   diffSection.open = false;
   apply.disabled = true;
   mergeDialog.returnValue = '';
@@ -133,7 +135,9 @@ async function compareGitMerge(session) {
       git.message.textContent = 'Save your editor changes before merging.';
       return;
     }
-    await runGitAction(session, 'pull', plan);
+    const choices = [...selections].filter(([, select]) => select.value)
+      .map(([path, select]) => ({ path, side: select.value }));
+    await runGitAction(session, 'pull', { head: plan.head, branch: plan.branch, incoming: plan.incoming, choices });
   }, { once: true });
   mergeDialog.showModal();
   syncPreview();
@@ -141,16 +145,34 @@ async function compareGitMerge(session) {
     plan = await window.desk.gitAction(session.id, 'compare-merge', source);
     if (closed || !mergeDialog.open) return;
     const counts = plan.localOnly + ' local-only and ' + plan.incomingOnly + ' incoming commit(s). ';
-    status.textContent = counts + (plan.conflicts.length ? 'Git predicts conflicts. Your files are unchanged.'
-      : plan.incomingOnly ? 'Git found no merge conflicts.' : 'There are no incoming changes.');
+    status.textContent = counts + (plan.incomingOnly
+      ? 'Choose a version for each conflict. You can also override Git’s merge for other files.'
+      : 'There are no incoming commits to merge.');
     if (plan.diff === null) status.textContent += ' The full comparison is too large to display.';
-    conflicts.replaceChildren(...plan.conflicts.map(path => node('li', path)));
-    conflicts.hidden = !plan.conflicts.length;
+    const updateApply = () => {
+      apply.disabled = !plan.incomingOnly || plan.files.some(file => file.conflict && !selections.get(file.path).value);
+    };
+    if (plan.incomingOnly) {
+      const rows = document.createDocumentFragment();
+      for (const file of plan.files) {
+        const row = node('label');
+        const select = node('select');
+        select.add(new Option(file.conflict ? 'Choose a version' : 'Merge automatically', ''));
+        select.add(new Option(file.local ? 'Keep local file' : 'Use local deletion', 'local'));
+        select.add(new Option(file.remote ? 'Use remote file' : 'Use remote deletion', 'remote'));
+        select.addEventListener('change', updateApply);
+        selections.set(file.path, select);
+        row.append(node('span', file.path + (file.conflict ? ' · Conflict' : '')), select);
+        rows.append(row);
+      }
+      files.append(rows);
+      files.hidden = !selections.size;
+    }
     summary.textContent = plan.summary.trim();
     summary.hidden = !summary.textContent;
     diff.textContent = plan.diff || '';
     diffSection.hidden = !plan.diff;
-    apply.disabled = Boolean(plan.conflicts.length || !plan.incomingOnly);
+    updateApply();
   } catch (error) {
     if (!closed && mergeDialog.open) status.textContent = readableError(error);
   }

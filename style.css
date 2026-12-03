@@ -150,7 +150,10 @@ button:disabled { opacity: .5; cursor: default; }
 #clone-status { margin: 0; overflow-wrap: anywhere; }
 #merge-dialog { width: min(760px, 94vw); max-height: 90vh; overflow: auto; }
 #merge-dialog pre { margin: 0; padding: 8px; max-height: 34vh; overflow: auto; background: var(--terminal); }
-#merge-status, #merge-conflicts { margin: 0; overflow-wrap: anywhere; }
+#merge-status { margin: 0; overflow-wrap: anywhere; }
+#merge-files { max-height: 36vh; overflow: auto; }
+#merge-files label { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+#merge-files label span { min-width: 0; overflow-wrap: anywhere; }
 .agent-usage { flex: none; display: grid; gap: 8px; max-height: 65%; overflow: auto; border-top: 1px solid var(--line); padding: 10px 14px; font-size: 12px; }
 .agent-usage h2 { margin: 0; font-size: 13px; }
 .agent-usage-section > summary { cursor: pointer; font-weight: 700; }
@@ -641,3 +644,19 @@ body:has(.perona-pet[data-dragging], #context-menu:popover-open) #local-preview 
   pointer-events: auto; touch-action: none; cursor: grab;
 }
 .perona-pet-hit:active { cursor: grabbing; }
+
+#terminal-tool-controls { display: grid; min-width: 0; gap: 8px; padding: 0; margin: 0; border: 0; }
+#terminal-tool-controls h4 { margin: 8px 0 0; }
+#terminal-tool-controls .settings-row { overflow-wrap: anywhere; }
+#terminal-tool-controls select { max-width: 100%; }
+#terminal-tool-controls details > summary { cursor: pointer; margin: 6px 0; }
+#terminal-tool-releases { padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+.terminal-tool-source { overflow-wrap: anywhere; }
+.terminal-tool-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+#project-service { margin: 0 0 12px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; }
+#project-service h3, .xampp-section-heading { margin: 0 0 4px; }
+.project-service-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 8px; margin: 8px 0; }
+.project-service-fields label { min-width: 0; }
+.project-service-fields input, .project-service-fields select { width: 100%; }
+#project-service-log { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; }
