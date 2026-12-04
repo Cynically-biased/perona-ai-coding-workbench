@@ -66,13 +66,15 @@ Once the agent finishes:
 
 ### Give a tab its own window
 
-Restore Perona to a smaller window, then drag a **Chat**, **Workflow**, or **Files** tab by its label and drop it outside the main window. You can also use the pane’s **⋯ → Detach tab to window** menu. Drag the tab label back onto a pane to place it there, or click **Dock back** to return it. The editor keeps your unsaved changes as you move it.
+Restore Perona to a smaller window, then drag a **Chat**, **Workflow**, **Files**, or **Preview** tab by its label and drop it outside the main window. You can also use the pane’s **⋯ → Detach tab to window** menu. Drag the tab label back onto a pane to place it there, or click **Dock back** to return it.
+
+Try detaching **Preview** when you want to keep a local site or playtest beside your code. The browser keeps its page and history as you move the tab. Compatible docked Windows games can move with it while they run.
 
 ### Playtest a game
 
 1. Switch to **Game Dev Mode** and open your game folder.
-2. In **Playtest**, pick **Desktop preview**, **Browser preview**, or **Run in engine**. Choose a desktop executable if you have a build, enter the local URL in **Preview** for a browser game, or open **Engine settings** to configure your engine.
-3. Use **Play**, **Stop**, or **Restart**. Expand **Output log** for engine messages. **Build** becomes available once you set build arguments.
+2. Pick a target in the game toolbar. For **Desktop preview**, use **Setup → Choose game…** if you have a built executable. For **Browser preview**, enter your running game's local URL in **Open Preview**. For **Run in engine**, choose the executable and run arguments in **Setup → Engine settings…**.
+3. Use **Play**, **Stop**, or **Restart**. Click **Output** to see game and engine messages. Set build arguments in **Engine settings** to enable **Setup → Build**.
 
 > [!IMPORTANT]
 > Enter activates the default confirmation button, including prompts that remove or overwrite files. Press Escape to cancel.
