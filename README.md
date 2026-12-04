@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/vesper-banner.png" alt="Vesper AI Coding Workbench, with the original moth mascot" width="960">
+  <img src="assets/vesper-ink-banner.png" alt="Vesper AI Coding Workbench, with the original moth mascot" width="960">
 </p>
 
 <p align="center">
