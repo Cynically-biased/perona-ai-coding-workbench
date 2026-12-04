@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/perona-guide.svg" alt="Perona AI Coding Workbench. Chat, edit, preview, and playtest." width="960">
+  <img src="assets/perona-guide.png" alt="Perona AI Coding Workbench, with Perona from One Piece" width="960">
 </p>
 
 <p align="center">
@@ -7,54 +7,88 @@
   &nbsp;·&nbsp;
   <a href="#get-started">Get started</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/Cynically-biased/perona-source-code">Source code</a>
+  <a href="#your-first-project">Try a first project</a>
+  &nbsp;·&nbsp;
+  <a href="#if-you-get-stuck">Get help</a>
 </p>
 
 ## Why I made Perona
 
-> I wanted working with AI to feel easier. I kept opening separate terminals for Codex and Claude, then jumping between IDEs depending on what I was building. I made Perona so I could keep the agents, code, Git, and a live preview together while I worked.
-
-## Pick up where you're working
-
-| If you’re working on… | Open this in Perona |
-| :--- | :--- |
-| **An idea with an AI agent** | Open a Codex or Claude chat. Run both in the same project and check **Workflow** for commands, searches, and tool calls. |
-| **A codebase** | Open **Files** to edit, use **Quick Open** with `Ctrl+P`, and review what changed in **Git**. Drag a tab outside the window to give it its own screen space. |
-| **A local website** | Open **Services** to run a Django, FastAPI, or custom server, or manage an installed XAMPP setup. Use **Preview** to open the running site. |
-| **A Python project** | Open **Menu → Python** to create or choose a virtual environment, run pytest, or debug a script. |
-| **A game** | Switch to **Game Dev Mode** for a separate list of game projects, saved layouts, and controls for running and building a configured game. |
+> I wanted working with AI to feel easier. I kept opening separate terminals for Codex and Claude and switching IDEs depending on what I was building. I made Perona so I could talk to an agent, edit the files it helped create, and see the result in one place.
 
 ## Get started
 
-### 1 · Install Perona
+### 1. Install Perona
 
-Download the Windows x64 `.exe` installer from the release page and run it. [Latest Windows release](https://github.com/Cynically-biased/perona-ai-coding-workbench/releases/latest)
+Open the latest release, expand **Assets** if needed, and download the file named `Perona.Setup…x64.exe`. Run the installer and open Perona from the Start menu. [Download the latest release](https://github.com/Cynically-biased/perona-ai-coding-workbench/releases/latest)
 
-### 2 · Set up the agent you use
+### 2. Set up one AI agent
 
-Install and sign in to [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://code.claude.com/docs/en/setup). Make sure its command works from a Windows terminal. Install the native Windows build of tmux for agent sessions.
+Choose **Codex CLI** or **Claude Code**, install it using its guide, and sign in with your account. The CLI is the small program Perona uses to talk to the agent. One agent is enough to get started. [Codex CLI setup](https://developers.openai.com/codex/cli/) · [Claude Code setup](https://code.claude.com/docs/en/setup)
+
+Perona also uses **tmux** to keep an agent session running while you switch tabs. Open **PowerShell** from the Start menu and paste this command.
 
 ```powershell
 winget install --id arndawg.tmux-windows --exact
 ```
 
-Install [Git for Windows](https://gitforwindows.org/) to use Git Bash and Perona’s Git tools.
+Install **Git for Windows** if you want to use Perona’s project terminal or Git tools. If Perona was open while you installed these programs, close and reopen it so it can find them. [Git for Windows](https://gitforwindows.org/)
 
-### 3 · Open a project
+## Your first project
 
-Choose **Menu → Open project…**, or drag a folder from File Explorer into the Codex or Claude section. Inside a project, use **+ Codex** or **+ Claude** to add another agent session. Split the layout by dragging a tab to the side of another pane.
+**Try a small website you can open immediately.** Create an empty folder in Documents named `my-first-page`. In Perona, choose **Menu → Open project…**, pick the folder, and open **Chat** under the agent you installed.
+
+Give the agent one concrete job. You can paste this prompt as a starting point.
+
+> Make a personal homepage in a single `index.html`. Use a warm pink and dark-purple theme. Add a heading, a short intro, and a button that changes the text when clicked. Keep everything in this folder and explain what you changed.
+
+Once the agent finishes:
+
+1. Open **Files** and click `index.html` to see what the agent wrote.
+2. Open that same file from Windows File Explorer to try it in your browser. A single HTML file can run directly.
+3. Go back to **Chat** and ask for one change, such as a different heading or button color. Refresh your browser to see the result.
+
+> [!TIP]
+> Ask for one change at a time. If the result surprises you, ask the agent to explain which file it changed and why. Use **Workflow** to see its commands, searches, and tool calls.
+
+## Find your way around
+
+| You want to… | Go here |
+| :--- | :--- |
+| Ask the AI a question or give it a task | **Chat** |
+| Find out what the AI did | **Workflow** |
+| Read or edit something in the project | **Files** · press `Ctrl+P` to find a file by name |
+| Run a command yourself | **Terminal** |
+| Open a running local website in Perona | **Preview** · paste the local address printed by your server |
+| Start a Django, FastAPI, or custom web server | **Services → Project web server** |
+| Choose a Python environment, run tests, or debug a script | **Menu → Python** |
+| Keep games in a separate workspace | **Game Dev Mode** |
+
+## If you get stuck
 
 <details>
-<summary><strong>Setting up Python, local servers, or games</strong></summary>
+<summary><strong>Perona says it can’t find my agent or tmux</strong></summary>
 
-- **Python** · Choose the project interpreter in **Menu → Python**. Perona will tell you if Jedi, pytest, or debugpy is needed for the action you chose.
-- **Web services** · Start your project server in **Services → Project web server** and open its local URL in **Preview**. XAMPP users can manage their installed services from the **XAMPP** tab.
-- **Games** · Open a folder in **Game Dev Mode** or add an editor project through its right-click menu. Choose **Configure engine…** to set an engine executable and launch or build arguments.
+Check that the agent CLI and tmux are installed on Windows, then close and reopen Perona. If the CLI asks you to sign in, complete that in the CLI and try the chat again.
 
 </details>
 
-## Downloads, source, and feedback
+<details>
+<summary><strong>Preview says the page can’t load</strong></summary>
 
-- **Downloads and update notes** · [Releases](https://github.com/Cynically-biased/perona-ai-coding-workbench/releases)
-- **Build from source** · [Perona source code](https://github.com/Cynically-biased/perona-source-code)
-- **Report a problem or suggest an improvement** · [GitHub Issues](https://github.com/Cynically-biased/perona-ai-coding-workbench/issues)
+Start your project’s server first, then copy the address it prints, such as `http://localhost:8000`, into **Preview**. For a plain HTML file like the first project above, you can open it directly in your browser.
+
+</details>
+
+<details>
+<summary><strong>Python says a package is missing</strong></summary>
+
+Open **Menu → Python** and check the interpreter selected for the project. Install the package Perona names into that Python environment, then retry. If you changed interpreters, open a fresh project terminal so it picks up the selection.
+
+</details>
+
+---
+
+[Release notes and downloads](https://github.com/Cynically-biased/perona-ai-coding-workbench/releases) · [Report a problem or suggest an improvement](https://github.com/Cynically-biased/perona-ai-coding-workbench/issues)
+
+<sub>Perona is inspired by the character from <em>One Piece</em> by Eiichiro Oda.</sub>
