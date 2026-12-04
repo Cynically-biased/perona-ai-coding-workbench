@@ -57,12 +57,25 @@ Once the agent finishes:
 | :--- | :--- |
 | Ask the AI a question or give it a task | **Chat** |
 | Find out what the AI did | **Workflow** |
-| Read or edit something in the project | **Files** · press `Ctrl+P` to find a file by name |
+| Read or edit something in the project | **Files** · press `Ctrl+P` to find a file by name, or use the arrow buttons to revisit files and folders |
 | Run a command yourself | **Terminal** |
 | Open a running local website in Perona | **Preview** · paste the local address printed by your server |
 | Start a Django, FastAPI, or custom web server | **Services → Project web server** |
 | Choose a Python environment, run tests, or debug a script | **Menu → Python** |
 | Keep games in a separate workspace | **Game Dev Mode** |
+
+### Give a tab its own window
+
+Restore Perona to a smaller window, then drag a **Chat**, **Workflow**, or **Files** tab by its label and drop it outside the main window. You can also use the pane’s **⋯ → Detach tab to window** menu. Drag the tab label back onto a pane to place it there, or click **Dock back** to return it. The editor keeps your unsaved changes as you move it.
+
+### Playtest a game
+
+1. Switch to **Game Dev Mode** and open your game folder.
+2. In **Playtest**, pick **Desktop preview**, **Browser preview**, or **Run in engine**. Choose a desktop executable if you have a build, enter the local URL in **Preview** for a browser game, or open **Engine settings** to configure your engine.
+3. Use **Play**, **Stop**, or **Restart**. Expand **Output log** for engine messages. **Build** becomes available once you set build arguments.
+
+> [!IMPORTANT]
+> Enter activates the default confirmation button, including prompts that remove or overwrite files. Press Escape to cancel.
 
 ## If you get stuck
 
