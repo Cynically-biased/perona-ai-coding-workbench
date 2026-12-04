@@ -1,8 +1,0 @@
-/node_modules/
-/dist/
-/dist-*/
-*.lnk
-*.log
-.env
-.env.*
-!.env.example

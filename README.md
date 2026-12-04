@@ -1,95 +1,60 @@
-# Perona
+<p align="center">
+  <img src="assets/perona-guide.svg" alt="Perona AI Coding Workbench. Chat, edit, preview, and playtest." width="960">
+</p>
 
-Perona is a Windows desktop workspace for **Codex CLI** and **Claude Code**. Run multiple agent chats in the same project, edit files, review changes, and preview your local site from one window.
+<p align="center">
+  <a href="https://github.com/Cynically-biased/perona-ai-coding-workbench/releases/latest"><strong>↓ Download for Windows</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#get-started">Get started</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Cynically-biased/perona-source-code">Source code</a>
+</p>
 
-[Download the latest Windows release](https://github.com/Cynically-biased/perona-ai-coding-workbench/releases/latest)
+## Why I made Perona
 
-## Install and open your first project
+> I wanted working with AI to feel easier. I kept opening separate terminals for Codex and Claude, then jumping between IDEs depending on what I was building. I made Perona so I could keep the agents, code, Git, and a live preview together while I worked.
 
-1. Download and run the Windows x64 installer named `Perona.Setup.<version>.x64.exe`.
-2. Install [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://code.claude.com/docs/en/setup) and make sure the Windows executable is on your PATH. Sign in through the agent CLI with your own account.
-3. Install the native Windows build of [tmux](https://tmux.app/).
+## Pick up where you're working
 
-   ```powershell
-   winget install --id arndawg.tmux-windows --exact
-   ```
+| If you’re working on… | Open this in Perona |
+| :--- | :--- |
+| **An idea with an AI agent** | Open a Codex or Claude chat. Run both in the same project and check **Workflow** for commands, searches, and tool calls. |
+| **A codebase** | Open **Files** to edit, use **Quick Open** with `Ctrl+P`, and review what changed in **Git**. Drag a tab outside the window to give it its own screen space. |
+| **A local website** | Open **Services** to run a Django, FastAPI, or custom server, or manage an installed XAMPP setup. Use **Preview** to open the running site. |
+| **A Python project** | Open **Menu → Python** to create or choose a virtual environment, run pytest, or debug a script. |
+| **A game** | Switch to **Game Dev Mode** for a separate list of game projects, saved layouts, and controls for running and building a configured game. |
 
-4. Open Perona and click **+ New** under Codex or Claude. New projects start in Documents. Use **Change folder** to select your project directory.
+## Get started
 
-You can also drop a folder from File Explorer onto the **Codex** or **Claude** section to start a project there.
+### 1 · Install Perona
 
-To download an existing repository, select **Clone repository** in the sidebar or Git tab. Paste its HTTPS or SSH clone URL, pick an agent, and choose an empty destination folder. Perona opens the cloned folder as a project, where you can use **Pull** to fetch later changes.
+Download the Windows x64 `.exe` installer from the release page and run it. [Latest Windows release](https://github.com/Cynically-biased/perona-ai-coding-workbench/releases/latest)
 
-You only need the CLI for the agent you plan to use. Git for Windows is required for the Git tools. XAMPP is optional.
+### 2 · Set up the agent you use
 
-## Work in a project
-
-Use **+ Codex** or **+ Claude** to open another agent chat in the same project folder. Each chat has its own **Chat**, **Workflow**, and **Terminal** tabs. Switching projects or tabs keeps background sessions running while Perona is open. Since agents in the same project share files, coordinate edits if two chats are working in the same area.
-
-Drag tabs or a tab bar to another pane or to one of its edges to split the workspace. Drag a divider to resize a split. Perona saves the layout, project folders, and chat list locally. It can reopen conversations saved by the CLI. Quitting Perona ends live jobs.
-
-| Tab | What you can do |
-| --- | --- |
-| **Chat** | Use the agent's native CLI for prompts, approvals, sign-in, and commands such as `/model`. Perona checks for CLI updates when opening the first chat for each agent. **Update agent** runs the CLI updater and reopens the conversation. |
-| **Workflow** | See recorded commands, tool calls, file changes, and progress. |
-| **Files** | Browse folders, edit code in Monaco, and create, rename, move, or delete entries. Git-ignored items appear muted. Drag files between folders. The editor supports UTF-8 and BOM-marked UTF-16 text files up to 2 MB. |
-| **Changes** | Review local Git status and diffs. |
-| **Git** | Initialize Git, stage and commit changes, add a remote, fetch, pull, and push. To publish a new project, create the repository on GitHub or GitLab and paste its clone URL into Perona. |
-| **Preview** | Open a localhost page or a local hosts-file alias. **Use project URL** detects supported XAMPP project URLs. |
-| **Terminal** | Run shell commands in the project folder. Select **Install fish** to install Fish, the Fisher plugin manager, and zoxide for Git Bash. Perona uses the Git for Windows SDK when Git Bash has no package manager. |
-
-### Chat shortcuts
-
-| Shortcut | Action |
-| --- | --- |
-| **Enter** | Send the prompt. |
-| **Shift+Enter** or **Ctrl+Enter** | Insert a line break. |
-| **Ctrl+C** | Copy selected text. |
-| **Ctrl+V** | Paste text. |
-| **Mouse wheel** | Read earlier terminal output while keeping the live prompt available. Scroll all the way down or select **Scroll to bottom** above the prompt to return to live output. |
-
-Use **Ctrl+S** to save an open file in the editor.
-
-Use **Ctrl+−** to zoom out or **Ctrl++** (also **Ctrl+=**) to zoom in inside the Perona window. You can also choose a zoom level in **Settings → Appearance**.
-
-In **Git → Remove from Git**, choose a tracked path to stage its removal while keeping its local copy. Commit and push to remove it from the current remote branch. Add the path to `.gitignore` if it should stay untracked.
-
-In **Git**, select **Compare merge** or **Pull** to fetch the latest commits and review branch differences. Perona lists any files Git predicts will conflict and blocks the merge if there are conflicts. When the comparison is clear, select **Merge fetched changes**.
-
-Drop files or folders from File Explorer onto the **Files** tab to copy them into the project root, or onto a folder in the tree to copy them there. If the destination already contains an item with that name, choose **Replace** or **Skip**. Replacing a folder replaces all its contents.
-
-### Sidebar and extras
-
-- **Agent usage** shows provider-reported account limits and charts for the last 24 hours and seven days. Click either agent's name to collapse its section. The charts collect readings while Perona is open. Claude refreshes usage after a supported reply in Perona.
-- **Agents** in the title bar lists open conversations and lets you jump to a session.
-- **Services** manages Apache, MariaDB/MySQL, FileZilla, Mercury, and Tomcat for XAMPP installed at `C:\xampp`. Service controls use your Windows permissions. Tomcat requires Java.
-- **Chibi Perona** reacts to activity and can be dragged around the interface, including over the Preview. Right-click her and choose **Stay here** to pause roaming while keeping her idle animations and reactions.
-
-## Update Perona
-
-The installed app checks GitHub Releases at startup. You can also select **Check for updates** in the title bar. When the download is ready, choose **Restart to update**. If you’re on a build without the updater, install the latest release once to enable it.
-
-To roll back, select **Versions** next to the update button, choose an earlier version, and select **Download**. Choose **Restart to downgrade** when it’s ready. The picker lists releases that include the Windows installer and in-app update metadata.
-
-## Develop locally
-
-On Windows, install Node.js and npm, then run these commands from the repository folder.
+Install and sign in to [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://code.claude.com/docs/en/setup). Make sure its command works from a Windows terminal. Install the native Windows build of tmux for agent sessions.
 
 ```powershell
-npm ci
-npm start
+winget install --id arndawg.tmux-windows --exact
 ```
 
-Build the Windows installer locally without publishing it.
+Install [Git for Windows](https://gitforwindows.org/) to use Git Bash and Perona’s Git tools.
 
-```powershell
-npm run build:win -- --publish never
-```
+### 3 · Open a project
 
-Build output goes to `dist/`. The unpacked app is at `dist/win-unpacked/Perona.exe` and needs the files alongside it. The repository excludes generated builds, local shortcuts, and installed dependencies.
+Choose **Menu → Open project…**, or drag a folder from File Explorer into the Codex or Claude section. Inside a project, use **+ Codex** or **+ Claude** to add another agent session. Split the layout by dragging a tab to the side of another pane.
 
-For a release, bump the version, build once, and publish the matching `v<version>` tag. Attach the installer, its `.blockmap` file, and `latest.yml` from that same build so installed copies can update.
+<details>
+<summary><strong>Setting up Python, local servers, or games</strong></summary>
 
-## Artwork
+- **Python** · Choose the project interpreter in **Menu → Python**. Perona will tell you if Jedi, pytest, or debugpy is needed for the action you chose.
+- **Web services** · Start your project server in **Services → Project web server** and open its local URL in **Preview**. XAMPP users can manage their installed services from the **XAMPP** tab.
+- **Games** · Open a folder in **Game Dev Mode** or add an editor project through its right-click menu. Choose **Configure engine…** to set an engine executable and launch or build arguments.
 
-The app portrait is cropped from the official ONE PIECE CARD GAME [Perona EB05-043 parallel card](https://www.onepiece-cardgame.com/images/cardlist/card/EB05-043_p1.png).
+</details>
+
+## Downloads, source, and feedback
+
+- **Downloads and update notes** · [Releases](https://github.com/Cynically-biased/perona-ai-coding-workbench/releases)
+- **Build from source** · [Perona source code](https://github.com/Cynically-biased/perona-source-code)
+- **Report a problem or suggest an improvement** · [GitHub Issues](https://github.com/Cynically-biased/perona-ai-coding-workbench/issues)
